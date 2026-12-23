@@ -1,9 +1,24 @@
-
 from fastapi import FastAPI
+from typing import Literal
+from fastapi.responses import Response
 
 from backend.audit_log.middleware import (
     audit_middleware,
     log_tracker
+)
+
+from backend.business_logic.report_service import (
+    ReportService
+)
+
+from backend.business_logic.report_generators import (
+    StatusReport,
+    ErrorReport,
+    SuccessReport
+)
+
+from backend.business_logic.exporters import (
+    CSVExporter
 )
 
 
@@ -36,3 +51,54 @@ def health_check():
 @app.get("/audit-logs")
 def get_audit_logs():
     return log_tracker.get_summary()
+
+report_generators = {
+    "status": StatusReport(),
+    "errors": ErrorReport(),
+    "success": SuccessReport()
+}
+
+
+@app.get("/reports")
+def get_report(
+    kind: Literal[
+        "status",
+        "errors",
+        "success"
+    ] = "status"
+):
+    generator = report_generators[kind]
+
+    service = ReportService(generator)
+
+    return service.generate_report(
+        log_tracker.history.copy()
+    )
+
+
+@app.get("/reports/export")
+def export_report(
+    kind: Literal[
+        "status",
+        "errors",
+        "success"
+    ] = "status"
+):
+    generator = report_generators[kind]
+
+    service = ReportService(generator)
+
+    report = service.generate_report(
+        log_tracker.history.copy()
+    )
+
+    exporter = CSVExporter()
+
+    return Response(
+        content=exporter.export(report),
+        media_type="text/csv",
+        headers={
+            "Content-Disposition":
+            "attachment; filename=clinic-report.csv"
+        }
+    )

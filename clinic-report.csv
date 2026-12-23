@@ -1,0 +1,5 @@
+metric,value
+total_requests,2
+http_200,2
+http_404,0
+http_500,0

@@ -27,6 +27,9 @@ from backend.presentation.handlers import (
     register_exception_handlers
 )
 
+from backend.presentation.auth_routes import (
+    router as auth_router
+)
 
 app = FastAPI(
     title="KlinikFlow API",
@@ -34,6 +37,7 @@ app = FastAPI(
     version="0.1.0"
 )
 
+app.include_router(auth_router)
 app.include_router(router)
 
 register_exception_handlers(app)

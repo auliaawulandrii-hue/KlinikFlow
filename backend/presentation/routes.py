@@ -1,3 +1,4 @@
+
 from fastapi import (
     APIRouter,
     Depends,
@@ -21,6 +22,10 @@ from backend.business_logic.service import (
     PatientService
 )
 
+from backend.presentation.auth_dependencies import (
+    require_roles
+)
+
 
 router = APIRouter(
     prefix="/api/patients",
@@ -37,6 +42,8 @@ def get_patient_service(
     return PatientService(repository)
 
 
+# CREATE PATIENT
+# Admin dan Staff dapat menambahkan pasien
 @router.post(
     "",
     status_code=201,
@@ -46,6 +53,9 @@ def create_patient(
     data: PatientCreate,
     service: PatientService = Depends(
         get_patient_service
+    ),
+    current_user=Depends(
+        require_roles("admin", "staff")
     )
 ):
 
@@ -54,6 +64,8 @@ def create_patient(
     )
 
 
+# GET ALL PATIENTS
+# Admin, Doctor, dan Staff dapat melihat pasien
 @router.get(
     "",
     response_model=list[PatientResponse]
@@ -61,12 +73,17 @@ def create_patient(
 def get_patients(
     service: PatientService = Depends(
         get_patient_service
+    ),
+    current_user=Depends(
+        require_roles("admin", "doctor", "staff")
     )
 ):
 
     return service.get_all_patients()
 
 
+# GET PATIENT BY ID
+# Admin, Doctor, dan Staff dapat melihat detail pasien
 @router.get(
     "/{patient_id}",
     response_model=PatientResponse
@@ -75,12 +92,17 @@ def get_patient(
     patient_id: int,
     service: PatientService = Depends(
         get_patient_service
+    ),
+    current_user=Depends(
+        require_roles("admin", "doctor", "staff")
     )
 ):
 
     return service.get_patient(patient_id)
 
 
+# UPDATE PATIENT
+# Admin dan Staff dapat mengubah data pasien
 @router.put(
     "/{patient_id}",
     response_model=PatientResponse
@@ -90,6 +112,9 @@ def update_patient(
     data: PatientCreate,
     service: PatientService = Depends(
         get_patient_service
+    ),
+    current_user=Depends(
+        require_roles("admin", "staff")
     )
 ):
 
@@ -99,6 +124,8 @@ def update_patient(
     )
 
 
+# DELETE PATIENT
+# Hanya Admin yang dapat menghapus pasien
 @router.delete(
     "/{patient_id}",
     status_code=204
@@ -107,6 +134,9 @@ def delete_patient(
     patient_id: int,
     service: PatientService = Depends(
         get_patient_service
+    ),
+    current_user=Depends(
+        require_roles("admin")
     )
 ):
 

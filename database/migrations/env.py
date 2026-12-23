@@ -6,6 +6,7 @@ from backend.database.base import Base
 from backend.database.connection import engine
 
 from backend.models.patient import Patient
+from backend.models.user import User
 
 
 config = context.config

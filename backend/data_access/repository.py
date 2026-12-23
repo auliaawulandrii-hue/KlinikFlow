@@ -1,38 +1,79 @@
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
 from backend.models.patient import Patient
 
 
 class PatientRepository:
 
-    def __init__(self):
-        self.patients = {}
-        self.next_id = 1
+    def __init__(self, db: Session):
+        self.db = db
 
     def create(self, data):
-        patient = Patient(
-            id=self.next_id,
-            **data
-        )
 
-        self.patients[patient.id] = patient
-        self.next_id += 1
+        patient = Patient(**data)
 
-        return patient
+        try:
+            self.db.add(patient)
+            self.db.commit()
+            self.db.refresh(patient)
+
+            return patient
+
+        except Exception:
+            self.db.rollback()
+            raise
 
     def get_all(self):
-        return list(self.patients.values())
 
-    def get_by_id(self, patient_id):
-        return self.patients.get(patient_id)
-
-    def update(self, patient_id, data):
-        patient = Patient(
-            id=patient_id,
-            **data
+        statement = select(Patient).order_by(
+            Patient.id
         )
 
-        self.patients[patient_id] = patient
+        return list(
+            self.db.scalars(statement).all()
+        )
 
-        return patient
+    def get_by_id(self, patient_id):
+
+        return self.db.get(
+            Patient,
+            patient_id
+        )
+
+    def update(self, patient_id, data):
+
+        patient = self.get_by_id(patient_id)
+
+        if patient is None:
+            return None
+
+        try:
+            for key, value in data.items():
+                setattr(patient, key, value)
+
+            self.db.commit()
+            self.db.refresh(patient)
+
+            return patient
+
+        except Exception:
+            self.db.rollback()
+            raise
 
     def delete(self, patient_id):
-        self.patients.pop(patient_id, None)
+
+        patient = self.get_by_id(patient_id)
+
+        if patient is None:
+            return False
+
+        try:
+            self.db.delete(patient)
+            self.db.commit()
+
+            return True
+
+        except Exception:
+            self.db.rollback()
+            raise

@@ -12,27 +12,38 @@ class PatientService:
         self.repository = repository
 
     def validate_patient(self, data):
-        data["name"] = data["name"].strip()
 
-        if len(data["name"]) < 3:
+        clean_data = data.copy()
+
+        clean_data["name"] = (
+            clean_data["name"].strip()
+        )
+
+        if len(clean_data["name"]) < 3:
             raise InvalidPatientError(
                 "Nama pasien minimal 3 karakter"
             )
 
-        if data["birth_date"] > date.today():
+        if clean_data["birth_date"] > date.today():
             raise InvalidPatientError(
                 "Tanggal lahir tidak boleh "
                 "melebihi tanggal hari ini"
             )
 
+        return clean_data
+
     def create_patient(self, data):
-        self.validate_patient(data)
-        return self.repository.create(data)
+
+        clean_data = self.validate_patient(data)
+
+        return self.repository.create(clean_data)
 
     def get_all_patients(self):
+
         return self.repository.get_all()
 
     def get_patient(self, patient_id):
+
         patient = self.repository.get_by_id(
             patient_id
         )
@@ -45,14 +56,18 @@ class PatientService:
         return patient
 
     def update_patient(self, patient_id, data):
+
         self.get_patient(patient_id)
-        self.validate_patient(data)
+
+        clean_data = self.validate_patient(data)
 
         return self.repository.update(
             patient_id,
-            data
+            clean_data
         )
 
     def delete_patient(self, patient_id):
+
         self.get_patient(patient_id)
-        self.repository.delete(patient_id)
+
+        return self.repository.delete(patient_id)

@@ -1,4 +1,12 @@
-from fastapi import APIRouter, Response
+from fastapi import (
+    APIRouter,
+    Depends,
+    Response
+)
+
+from sqlalchemy.orm import Session
+
+from backend.database.connection import get_db
 
 from backend.schemas.patient import (
     PatientCreate,
@@ -19,8 +27,14 @@ router = APIRouter(
     tags=["Patients"]
 )
 
-repository = PatientRepository()
-service = PatientService(repository)
+
+def get_patient_service(
+    db: Session = Depends(get_db)
+):
+
+    repository = PatientRepository(db)
+
+    return PatientService(repository)
 
 
 @router.post(
@@ -28,7 +42,13 @@ service = PatientService(repository)
     status_code=201,
     response_model=PatientResponse
 )
-def create_patient(data: PatientCreate):
+def create_patient(
+    data: PatientCreate,
+    service: PatientService = Depends(
+        get_patient_service
+    )
+):
+
     return service.create_patient(
         data.model_dump()
     )
@@ -38,7 +58,12 @@ def create_patient(data: PatientCreate):
     "",
     response_model=list[PatientResponse]
 )
-def get_patients():
+def get_patients(
+    service: PatientService = Depends(
+        get_patient_service
+    )
+):
+
     return service.get_all_patients()
 
 
@@ -46,7 +71,13 @@ def get_patients():
     "/{patient_id}",
     response_model=PatientResponse
 )
-def get_patient(patient_id: int):
+def get_patient(
+    patient_id: int,
+    service: PatientService = Depends(
+        get_patient_service
+    )
+):
+
     return service.get_patient(patient_id)
 
 
@@ -56,8 +87,12 @@ def get_patient(patient_id: int):
 )
 def update_patient(
     patient_id: int,
-    data: PatientCreate
+    data: PatientCreate,
+    service: PatientService = Depends(
+        get_patient_service
+    )
 ):
+
     return service.update_patient(
         patient_id,
         data.model_dump()
@@ -68,7 +103,13 @@ def update_patient(
     "/{patient_id}",
     status_code=204
 )
-def delete_patient(patient_id: int):
+def delete_patient(
+    patient_id: int,
+    service: PatientService = Depends(
+        get_patient_service
+    )
+):
+
     service.delete_patient(patient_id)
 
     return Response(status_code=204)

@@ -8,3 +8,7 @@ python-dotenv
 PyJWT
 pytest
 httpx
+SQLAlchemy>=2.0,<3.0
+psycopg[binary]>=3.2
+alembic>=1.14
+python-dotenv>=1.0

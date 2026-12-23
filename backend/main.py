@@ -21,6 +21,12 @@ from backend.business_logic.exporters import (
     CSVExporter
 )
 
+from backend.presentation.routes import router
+
+from backend.presentation.handlers import (
+    register_exception_handlers
+)
+
 
 app = FastAPI(
     title="KlinikFlow API",
@@ -28,6 +34,9 @@ app = FastAPI(
     version="0.1.0"
 )
 
+app.include_router(router)
+
+register_exception_handlers(app)
 
 # Registrasi Audit Middleware
 app.middleware("http")(audit_middleware)

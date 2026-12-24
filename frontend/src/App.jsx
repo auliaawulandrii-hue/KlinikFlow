@@ -1,6 +1,19 @@
-import { useEffect, useState } from 'react'
+
+import { useEffect, useMemo, useState } from 'react'
 import Login from './Login'
-import { getCurrentUser, logoutUser, getPatients, createPatient, updatePatient, deletePatient} from './services/api'
+
+import {
+  getCurrentUser,
+  logoutUser,
+  getPatients,
+  createPatient,
+  updatePatient,
+  deletePatient,
+  getAuditLogs,
+  getReport,
+  exportReport,
+} from './services/api'
+
 import {
   LayoutDashboard,
   Users,
@@ -13,59 +26,374 @@ import {
   UserRound,
   CalendarDays,
   Activity,
-  TrendingUp,
   Plus,
   MoreHorizontal,
   HeartPulse,
-  Menu
+  Menu,
+  RefreshCw,
+  Download,
+  Stethoscope,
+  CalendarClock,
+  ClipboardPlus,
+  ListOrdered,
+  Radio,
+  History,
+  BrainCircuit,
+  ShieldCheck,
+  LockKeyhole,
+  X,
+  ChevronRight,
+  Clock,
+  AlertCircle,
+  CheckCircle2,
+  UserCog,
 } from 'lucide-react'
 
 import './App.css'
 
-const navigation = [
-  { label: 'Dashboard', icon: LayoutDashboard },
-  { label: 'Data Pasien', icon: Users },
-  { label: 'Audit Log', icon: ClipboardList },
-  { label: 'Laporan', icon: FileText },
+// ==================================================
+// NAVIGATION CONFIGURATION
+// ==================================================
+
+const navigationGroups = [
+  {
+    title: 'MENU UTAMA',
+    items: [
+      { label: 'Dashboard', icon: LayoutDashboard, status: 'ready' },
+      { label: 'Data Pasien', icon: Users, status: 'ready' },
+      { label: 'Manajemen Dokter', icon: Stethoscope, status: 'planned' },
+      { label: 'Jadwal Praktik', icon: CalendarClock, status: 'planned' },
+      { label: 'Pendaftaran', icon: ClipboardPlus, status: 'planned' },
+      { label: 'Antrean Digital', icon: ListOrdered, status: 'planned' },
+      { label: 'Monitoring Real-Time', icon: Radio, status: 'planned' },
+      { label: 'Riwayat Kunjungan', icon: History, status: 'planned' },
+    ],
+  },
+  {
+    title: 'SISTEM',
+    items: [
+      { label: 'AI Evaluator', icon: BrainCircuit, status: 'planned' },
+      { label: 'Audit Log', icon: ClipboardList, status: 'ready' },
+      { label: 'Laporan', icon: FileText, status: 'ready' },
+    ],
+  },
 ]
 
+const settingsNavigation = {
+  label: 'Pengaturan',
+  icon: Settings,
+}
 
-function Dashboard({ onLogout }) {
+// ==================================================
+// HELPER FUNCTIONS
+// ==================================================
+
+const formatDate = (value) => {
+  if (!value) return '-'
+
+  const date = new Date(value)
+
+  if (Number.isNaN(date.getTime())) return String(value)
+
+  return date.toLocaleDateString('id-ID', {
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric',
+  })
+}
+
+const formatDateTime = (value) => {
+  if (!value) return '-'
+
+  const date = new Date(value)
+
+  if (Number.isNaN(date.getTime())) return String(value)
+
+  return date.toLocaleString('id-ID')
+}
+
+const getRoleName = (role) => {
+  const roles = {
+    admin: 'Administrator',
+    doctor: 'Dokter',
+    staff: 'Staff',
+  }
+
+  return roles[role] || role || 'Pengguna'
+}
+
+const getInitials = (name) => {
+  if (!name) return 'U'
+
+  return name
+    .split(' ')
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word[0])
+    .join('')
+    .toUpperCase()
+}
+
+const getArrayData = (data) => {
+  if (Array.isArray(data)) return data
+
+  if (Array.isArray(data?.items)) return data.items
+  if (Array.isArray(data?.logs)) return data.logs
+  if (Array.isArray(data?.history)) return data.history
+  if (Array.isArray(data?.data)) return data.data
+
+  return []
+}
+
+const getErrorMessage = (error, fallback) => {
+  const detail = error?.response?.data?.detail
+
+  if (typeof detail === 'string') return detail
+
+  if (Array.isArray(detail)) {
+    return detail.map((item) => item.msg).join(', ')
+  }
+
+  return fallback
+}
+
+// ==================================================
+// PLACEHOLDER PAGE
+// ==================================================
+
+function ModulePlaceholder({ title, description, icon: Icon }) {
+  return (
+    <section className="content-card module-placeholder">
+
+      <div className="module-placeholder-icon">
+        <Icon size={34} />
+      </div>
+
+      <span className="welcome-label">MODUL KLINIKFLOW</span>
+
+      <h2>{title}</h2>
+
+      <p>{description}</p>
+
+      <div className="module-status">
+        <Clock size={17} />
+        <span>
+          Antarmuka disiapkan — menunggu integrasi endpoint backend.
+        </span>
+      </div>
+
+      <p className="module-note">
+        Modul ini belum mengambil atau menyimpan data.
+        Fungsionalitas akan diaktifkan setelah API dan struktur
+        database terkait tersedia.
+      </p>
+
+    </section>
+  )
+}
+
+// ==================================================
+// MAIN DASHBOARD
+// ==================================================
+
+function Dashboard({ user, onLogout }) {
+
+  // -----------------------------------------------
+  // PAGE STATE
+  // -----------------------------------------------
+
+  const [activePage, setActivePage] = useState('Dashboard')
+  const [sidebarOpen, setSidebarOpen] = useState(false)
+
+  // -----------------------------------------------
+  // DATA STATE
+  // -----------------------------------------------
+
   const [patients, setPatients] = useState([])
+  const [auditLogs, setAuditLogs] = useState([])
+  const [auditSummary, setAuditSummary] = useState(null)
+  const [report, setReport] = useState(null)
+
+  // -----------------------------------------------
+  // LOADING STATE
+  // -----------------------------------------------
+
   const [loadingPatients, setLoadingPatients] = useState(true)
+  const [loadingAudit, setLoadingAudit] = useState(false)
+  const [loadingReport, setLoadingReport] = useState(false)
+
+  const [savingPatient, setSavingPatient] = useState(false)
+  const [exporting, setExporting] = useState(false)
+
+  // -----------------------------------------------
+  // ERROR STATE
+  // -----------------------------------------------
+
   const [patientError, setPatientError] = useState('')
+  const [pageError, setPageError] = useState('')
+
+  // -----------------------------------------------
+  // PATIENT FORM STATE
+  // -----------------------------------------------
 
   const [showAddPatient, setShowAddPatient] = useState(false)
-  const [savingPatient, setSavingPatient] = useState(false)
   const [editingPatient, setEditingPatient] = useState(null)
   const [activeActionPatientId, setActiveActionPatientId] = useState(null)
-  const [newPatient, setNewPatient] = useState({
+
+  const [searchPatient, setSearchPatient] = useState('')
+
+  const emptyPatient = {
     name: '',
     birth_date: '',
     phone: '',
-    address: ''
-  })
-  
+    address: '',
+  }
+
+  const [newPatient, setNewPatient] = useState(emptyPatient)
+
+  // -----------------------------------------------
+  // REPORT STATE
+  // -----------------------------------------------
+
+  const [reportKind, setReportKind] = useState('status')
+
+  // -----------------------------------------------
+  // USER ROLE
+  // -----------------------------------------------
+
+  const userRole = String(user?.role || '').toLowerCase()
+
+  const canViewPatients = [
+    'admin',
+    'doctor',
+    'staff',
+  ].includes(userRole)
+
+  const canCreatePatients = [
+    'admin',
+    'staff',
+  ].includes(userRole)
+
+  const canEditPatients = [
+    'admin',
+    'staff',
+  ].includes(userRole)
+
+  const canDeletePatients = userRole === 'admin'
+
+  const displayName =
+    user?.full_name ||
+    user?.name ||
+    user?.email ||
+    'Pengguna Klinik'
+
+  const displayRole = getRoleName(userRole)
+
+  // ==================================================
+  // FETCH PATIENTS
+  // ==================================================
+
+  const fetchPatients = async () => {
+    try {
+      setLoadingPatients(true)
+      setPatientError('')
+
+      const response = await getPatients()
+
+      setPatients(getArrayData(response))
+
+    } catch (error) {
+      setPatientError(
+        getErrorMessage(error, 'Gagal mengambil data pasien.')
+      )
+    } finally {
+      setLoadingPatients(false)
+    }
+  }
+
+  // ==================================================
+  // FETCH AUDIT LOGS
+  // ==================================================
+
+  const fetchAuditLogs = async () => {
+    try {
+      setLoadingAudit(true)
+      setPageError('')
+
+      const response = await getAuditLogs()
+
+      if (Array.isArray(response)) {
+        setAuditLogs(response)
+        setAuditSummary(null)
+      } else {
+        setAuditLogs(getArrayData(response))
+        setAuditSummary(response)
+      }
+
+    } catch (error) {
+      setPageError(
+        getErrorMessage(error, 'Gagal mengambil audit log.')
+      )
+    } finally {
+      setLoadingAudit(false)
+    }
+  }
+
+  // ==================================================
+  // FETCH REPORT
+  // ==================================================
+
+  const fetchReport = async (kind = reportKind) => {
+    try {
+      setLoadingReport(true)
+      setPageError('')
+
+      const response = await getReport(kind)
+
+      setReport(response)
+
+    } catch (error) {
+      setPageError(
+        getErrorMessage(error, 'Gagal mengambil laporan.')
+      )
+    } finally {
+      setLoadingReport(false)
+    }
+  }
+
+  // ==================================================
+  // INITIAL DATA
+  // ==================================================
 
   useEffect(() => {
-    const fetchPatients = async () => {
-      try {
-        const data = await getPatients()
-        setPatients(data)
-      } catch (error) {
-        setPatientError(
-          error.response?.data?.detail || 'Gagal mengambil data pasien.'
-        )
-      } finally {
-        setLoadingPatients(false)
-      }
+    if (canViewPatients) {
+      fetchPatients()
+    } else {
+      setLoadingPatients(false)
+    }
+  }, [userRole])
+
+  useEffect(() => {
+    if (activePage === 'Audit Log') {
+      fetchAuditLogs()
     }
 
-    fetchPatients()
-  }, [])
+    if (activePage === 'Laporan') {
+      fetchReport(reportKind)
+    }
+  }, [activePage])
 
-  const handleAddPatient = async (e) => {
-    e.preventDefault()
+  // ==================================================
+  // ADD PATIENT
+  // ==================================================
+
+  const handleAddPatient = async (event) => {
+    event.preventDefault()
+
+    if (!canCreatePatients) {
+      setPatientError('Kamu tidak memiliki izin menambahkan pasien.')
+      return
+    }
 
     try {
       setSavingPatient(true)
@@ -73,28 +401,28 @@ function Dashboard({ onLogout }) {
 
       await createPatient(newPatient)
 
-      const updatedPatients = await getPatients()
-      setPatients(updatedPatients)
+      await fetchPatients()
 
-      setNewPatient({
-        name: '',
-        birth_date: '',
-        phone: '',
-        address: ''
-      })
-
+      setNewPatient(emptyPatient)
       setShowAddPatient(false)
+
     } catch (error) {
       setPatientError(
-        error.response?.data?.detail || 'Gagal menambahkan data pasien.'
+        getErrorMessage(error, 'Gagal menambahkan data pasien.')
       )
     } finally {
       setSavingPatient(false)
     }
   }
 
-  const handleEditPatient = async (e) => {
-    e.preventDefault()
+  // ==================================================
+  // EDIT PATIENT
+  // ==================================================
+
+  const handleEditPatient = async (event) => {
+    event.preventDefault()
+
+    if (!canEditPatients || !editingPatient) return
 
     try {
       setSavingPatient(true)
@@ -104,25 +432,35 @@ function Dashboard({ onLogout }) {
         name: editingPatient.name,
         birth_date: editingPatient.birth_date,
         phone: editingPatient.phone,
-        address: editingPatient.address
+        address: editingPatient.address,
       })
 
-      const updatedPatients = await getPatients()
-      setPatients(updatedPatients)
+      await fetchPatients()
 
       setEditingPatient(null)
+
     } catch (error) {
       setPatientError(
-        error.response?.data?.detail || 'Gagal memperbarui data pasien.'
+        getErrorMessage(error, 'Gagal memperbarui data pasien.')
       )
     } finally {
       setSavingPatient(false)
     }
   }
 
+  // ==================================================
+  // DELETE PATIENT
+  // ==================================================
+
   const handleDeletePatient = async (patient) => {
+
+    if (!canDeletePatients) {
+      setPatientError('Hanya Admin yang dapat menghapus pasien.')
+      return
+    }
+
     const confirmed = window.confirm(
-      `Apakah kamu yakin ingin menghapus data pasien ${patient.name}?`
+      `Apakah kamu yakin ingin menghapus pasien ${patient.name}?`
     )
 
     if (!confirmed) return
@@ -132,70 +470,1097 @@ function Dashboard({ onLogout }) {
 
       await deletePatient(patient.id)
 
-      const updatedPatients = await getPatients()
-      setPatients(updatedPatients)
+      await fetchPatients()
+
     } catch (error) {
-      if (error.response?.status === 403) {
-        setPatientError(
-          'Kamu tidak memiliki izin untuk menghapus data pasien. Hanya admin yang dapat melakukan penghapusan.'
+      setPatientError(
+        getErrorMessage(
+          error,
+          'Gagal menghapus data pasien.'
         )
-      } else {
-        setPatientError(
-          error.response?.data?.detail || 'Gagal menghapus data pasien.'
-        )
-      }
+      )
     }
   }
 
+  // ==================================================
+  // EXPORT REPORT
+  // ==================================================
+
+  const handleExportReport = async () => {
+    try {
+      setExporting(true)
+      setPageError('')
+
+      const data = await exportReport(reportKind)
+
+      const url = window.URL.createObjectURL(
+        new Blob([data], { type: 'text/csv' })
+      )
+
+      const link = document.createElement('a')
+
+      link.href = url
+      link.download = `klinikflow-${reportKind}-report.csv`
+
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+
+      window.URL.revokeObjectURL(url)
+
+    } catch (error) {
+      setPageError(
+        getErrorMessage(error, 'Gagal mengekspor laporan.')
+      )
+    } finally {
+      setExporting(false)
+    }
+  }
+
+  // ==================================================
+  // NAVIGATION
+  // ==================================================
+
+  const handleNavigation = (page) => {
+    setActivePage(page)
+    setSidebarOpen(false)
+
+    setShowAddPatient(false)
+    setEditingPatient(null)
+    setActiveActionPatientId(null)
+
+    setPatientError('')
+    setPageError('')
+  }
+
+  // ==================================================
+  // SEARCH PATIENT
+  // ==================================================
+
+  const filteredPatients = useMemo(() => {
+    const keyword = searchPatient.toLowerCase().trim()
+
+    if (!keyword) return patients
+
+    return patients.filter((patient) => {
+      return (
+        String(patient.name || '').toLowerCase().includes(keyword) ||
+        String(patient.phone || '').toLowerCase().includes(keyword) ||
+        String(patient.address || '').toLowerCase().includes(keyword) ||
+        String(patient.id || '').includes(keyword)
+      )
+    })
+  }, [patients, searchPatient])
+
+  // ==================================================
+  // PATIENT FORM
+  // ==================================================
+
+  const renderPatientForm = (isEditing = false) => {
+
+    if (isEditing && !canEditPatients) return null
+    if (!isEditing && !canCreatePatients) return null
+
+    const patient = isEditing ? editingPatient : newPatient
+
+    const setPatient = isEditing
+      ? setEditingPatient
+      : setNewPatient
+
+    const submitHandler = isEditing
+      ? handleEditPatient
+      : handleAddPatient
+
+    return (
+      <section className="content-card patient-form-card">
+
+        <div className="card-header">
+          <div>
+            <h3>
+              {isEditing ? 'Edit Data Pasien' : 'Tambah Pasien Baru'}
+            </h3>
+
+            <p>
+              {isEditing
+                ? 'Perbarui informasi pasien.'
+                : 'Masukkan informasi pasien yang akan didaftarkan.'}
+            </p>
+          </div>
+        </div>
+
+        <form onSubmit={submitHandler}>
+
+          <div className="form-grid">
+
+            <div className="form-group">
+              <label htmlFor="patient-name">Nama Pasien</label>
+
+              <input
+                id="patient-name"
+                type="text"
+                value={patient.name}
+                onChange={(event) =>
+                  setPatient({
+                    ...patient,
+                    name: event.target.value,
+                  })
+                }
+                placeholder="Masukkan nama pasien"
+                minLength="3"
+                maxLength="100"
+                required
+              />
+            </div>
+
+            <div className="form-group">
+              <label htmlFor="patient-birth">Tanggal Lahir</label>
+
+              <input
+                id="patient-birth"
+                type="date"
+                value={patient.birth_date || ''}
+                onChange={(event) =>
+                  setPatient({
+                    ...patient,
+                    birth_date: event.target.value,
+                  })
+                }
+                required
+              />
+            </div>
+
+            <div className="form-group">
+              <label htmlFor="patient-phone">Nomor Telepon</label>
+
+              <input
+                id="patient-phone"
+                type="tel"
+                value={patient.phone}
+                onChange={(event) =>
+                  setPatient({
+                    ...patient,
+                    phone: event.target.value,
+                  })
+                }
+                placeholder="Contoh: 081234567890"
+                pattern="\+?[0-9]{8,15}"
+                required
+              />
+            </div>
+
+            <div className="form-group">
+              <label htmlFor="patient-address">Alamat</label>
+
+              <input
+                id="patient-address"
+                type="text"
+                value={patient.address}
+                onChange={(event) =>
+                  setPatient({
+                    ...patient,
+                    address: event.target.value,
+                  })
+                }
+                placeholder="Masukkan alamat pasien"
+                minLength="3"
+                maxLength="250"
+                required
+              />
+            </div>
+
+          </div>
+
+          <div className="form-actions">
+
+            <button
+              type="submit"
+              className="primary-button"
+              disabled={savingPatient}
+            >
+              {savingPatient
+                ? 'Menyimpan...'
+                : isEditing
+                  ? 'Simpan Perubahan'
+                  : 'Simpan Pasien'}
+            </button>
+
+            <button
+              type="button"
+              className="cancel-button"
+              onClick={() => {
+                setShowAddPatient(false)
+                setEditingPatient(null)
+              }}
+              disabled={savingPatient}
+            >
+              Batal
+            </button>
+
+          </div>
+
+        </form>
+      </section>
+    )
+  }
+
+  // ==================================================
+  // PATIENT TABLE
+  // ==================================================
+
+  const renderPatientTable = (limit = null) => {
+
+    const displayedPatients = limit
+      ? filteredPatients.slice(0, limit)
+      : filteredPatients
+
+    return (
+      <section className="content-card">
+
+        <div className="card-header">
+
+          <div>
+            <h3>
+              {limit ? 'Pasien Terbaru' : 'Daftar Pasien'}
+            </h3>
+
+            <p>
+              Data pasien yang tersimpan di database klinik.
+            </p>
+          </div>
+
+          <div className="form-actions">
+
+            <button
+              className="cancel-button"
+              type="button"
+              onClick={fetchPatients}
+              disabled={loadingPatients}
+            >
+              <RefreshCw size={16} />
+              Refresh
+            </button>
+
+            {canCreatePatients && (
+              <button
+                className="primary-button"
+                type="button"
+                onClick={() => {
+                  setEditingPatient(null)
+                  setShowAddPatient(true)
+                }}
+              >
+                <Plus size={18} />
+                Tambah Pasien
+              </button>
+            )}
+
+          </div>
+
+        </div>
+
+        {patientError && (
+          <p className="error-message">{patientError}</p>
+        )}
+
+        {!limit && (
+          <div className="patient-search">
+            <Search size={18} />
+
+            <input
+              type="search"
+              placeholder="Cari nama, nomor telepon, atau alamat..."
+              value={searchPatient}
+              onChange={(event) => setSearchPatient(event.target.value)}
+            />
+          </div>
+        )}
+
+        <div className="table-wrapper">
+
+          <table>
+
+            <thead>
+              <tr>
+                <th>ID PASIEN</th>
+                <th>NAMA PASIEN</th>
+                <th>TANGGAL LAHIR</th>
+                <th>TELEPON</th>
+                <th>ALAMAT</th>
+                <th>AKSI</th>
+              </tr>
+            </thead>
+
+            <tbody>
+
+              {loadingPatients ? (
+                <tr>
+                  <td colSpan="6">Memuat data pasien...</td>
+                </tr>
+              ) : displayedPatients.length === 0 ? (
+                <tr>
+                  <td colSpan="6">
+                    {searchPatient
+                      ? 'Tidak ditemukan pasien yang sesuai.'
+                      : 'Belum ada data pasien.'}
+                  </td>
+                </tr>
+              ) : (
+
+                displayedPatients.map((patient) => (
+
+                  <tr key={patient.id}>
+
+                    <td className="patient-id">
+                      PT-{String(patient.id).padStart(3, '0')}
+                    </td>
+
+                    <td>
+                      <div className="patient-name">
+                        <div className="patient-avatar">
+                          {patient.name?.charAt(0)?.toUpperCase()}
+                        </div>
+
+                        <strong>{patient.name}</strong>
+                      </div>
+                    </td>
+
+                    <td>{formatDate(patient.birth_date)}</td>
+                    <td>{patient.phone || '-'}</td>
+                    <td>{patient.address || '-'}</td>
+
+                    <td>
+
+                      {(canEditPatients || canDeletePatients) ? (
+
+                        <div className="patient-action-wrapper">
+
+                          <button
+                            className="action-button"
+                            type="button"
+                            aria-label={`Aksi ${patient.name}`}
+                            onClick={() =>
+                              setActiveActionPatientId(
+                                activeActionPatientId === patient.id
+                                  ? null
+                                  : patient.id
+                              )
+                            }
+                          >
+                            <MoreHorizontal size={20} />
+                          </button>
+
+                          {activeActionPatientId === patient.id && (
+
+                            <div className="patient-action-menu">
+
+                              {canEditPatients && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setEditingPatient({
+                                      ...patient,
+                                      birth_date:
+                                        patient.birth_date?.slice(0, 10),
+                                    })
+
+                                    setShowAddPatient(false)
+                                    setActiveActionPatientId(null)
+                                  }}
+                                >
+                                  Edit Pasien
+                                </button>
+                              )}
+
+                              {canDeletePatients && (
+                                <button
+                                  type="button"
+                                  className="delete-action"
+                                  onClick={() => {
+                                    setActiveActionPatientId(null)
+                                    handleDeletePatient(patient)
+                                  }}
+                                >
+                                  Hapus Pasien
+                                </button>
+                              )}
+
+                            </div>
+                          )}
+
+                        </div>
+
+                      ) : (
+                        <span className="read-only-label">Lihat saja</span>
+                      )}
+
+                    </td>
+
+                  </tr>
+
+                ))
+
+              )}
+
+            </tbody>
+
+          </table>
+
+        </div>
+
+        <div className="table-footer">
+          Menampilkan {displayedPatients.length} dari {filteredPatients.length} pasien
+
+          {limit && patients.length > limit && (
+            <button
+              type="button"
+              onClick={() => handleNavigation('Data Pasien')}
+            >
+              Lihat Semua Pasien →
+            </button>
+          )}
+        </div>
+
+      </section>
+    )
+  }
+
+  // ==================================================
+  // DASHBOARD PAGE
+  // ==================================================
+
+  const renderDashboard = () => (
+    <>
+
+      <section className="welcome-section">
+
+        <div>
+          <span className="welcome-label">OVERVIEW</span>
+          <h2>Ringkasan Klinik</h2>
+
+          <p>
+            Selamat datang, {displayName}. Pantau informasi KlinikFlow.
+          </p>
+        </div>
+
+        <div className="date-button">
+          <CalendarDays size={17} />
+          {formatDate(new Date())}
+        </div>
+
+      </section>
+
+      <section className="stats-grid">
+
+        <div className="stat-card">
+          <div className="stat-top">
+            <div className="stat-icon blue">
+              <Users size={22} />
+            </div>
+          </div>
+
+          <p>Total Pasien</p>
+
+          <h3>
+            {loadingPatients
+              ? '...'
+              : patients.length.toLocaleString('id-ID')}
+          </h3>
+
+          <span className="stat-description">
+            Berdasarkan data pasien backend
+          </span>
+        </div>
+
+        <div className="stat-card">
+          <div className="stat-top">
+            <div className="stat-icon green">
+              <Stethoscope size={22} />
+            </div>
+          </div>
+
+          <p>Total Dokter</p>
+          <h3>Belum tersedia</h3>
+
+          <span className="stat-description">
+            Menunggu integrasi data dokter
+          </span>
+        </div>
+
+        <div className="stat-card">
+          <div className="stat-top">
+            <div className="stat-icon orange">
+              <CalendarDays size={22} />
+            </div>
+          </div>
+
+          <p>Kunjungan Hari Ini</p>
+          <h3>Belum tersedia</h3>
+
+          <span className="stat-description">
+            Menunggu modul pendaftaran dan kunjungan
+          </span>
+        </div>
+
+        <div className="stat-card">
+          <div className="stat-top">
+            <div className="stat-icon purple">
+              <ListOrdered size={22} />
+            </div>
+          </div>
+
+          <p>Antrean Aktif</p>
+          <h3>Belum tersedia</h3>
+
+          <span className="stat-description">
+            Menunggu integrasi antrean digital
+          </span>
+        </div>
+
+      </section>
+
+      {canViewPatients && renderPatientTable(5)}
+
+    </>
+  )
+
+  // ==================================================
+  // PATIENT PAGE
+  // ==================================================
+
+  const renderPatientsPage = () => {
+
+    if (!canViewPatients) {
+      return (
+        <ModulePlaceholder
+          title="Akses Ditolak"
+          description="Role akun ini tidak memiliki izin melihat data pasien."
+          icon={LockKeyhole}
+        />
+      )
+    }
+
+    return (
+      <>
+
+        <section className="welcome-section">
+          <div>
+            <span className="welcome-label">PATIENT MANAGEMENT</span>
+            <h2>Manajemen Pasien</h2>
+
+            <p>
+              Kelola informasi pasien yang tersimpan di database.
+            </p>
+          </div>
+        </section>
+
+        {showAddPatient && renderPatientForm(false)}
+
+        {editingPatient && renderPatientForm(true)}
+
+        {renderPatientTable()}
+
+      </>
+    )
+  }
+
+  // ==================================================
+  // AUDIT LOG PAGE
+  // ==================================================
+
+  const renderAuditPage = () => (
+    <>
+
+      <section className="welcome-section">
+        <div>
+          <span className="welcome-label">SYSTEM MONITORING</span>
+          <h2>Audit Log</h2>
+
+          <p>
+            Riwayat aktivitas dan request sistem KlinikFlow.
+          </p>
+        </div>
+
+        <button
+          className="cancel-button"
+          type="button"
+          onClick={fetchAuditLogs}
+          disabled={loadingAudit}
+        >
+          <RefreshCw size={16} />
+          Refresh
+        </button>
+      </section>
+
+      {pageError && (
+        <p className="error-message">{pageError}</p>
+      )}
+
+      {auditSummary && !Array.isArray(auditSummary) && (
+        <section className="content-card">
+          <div className="card-header">
+            <div>
+              <h3>Ringkasan Audit</h3>
+              <p>Ringkasan aktivitas dari backend.</p>
+            </div>
+          </div>
+
+          <pre className="report-json">
+            {JSON.stringify(auditSummary, null, 2)}
+          </pre>
+        </section>
+      )}
+
+      <section className="content-card">
+
+        <div className="card-header">
+          <div>
+            <h3>Riwayat Request</h3>
+            <p>Detail aktivitas yang tersedia dari backend.</p>
+          </div>
+        </div>
+
+        {loadingAudit ? (
+          <p>Memuat audit log...</p>
+        ) : auditLogs.length > 0 ? (
+
+          <div className="table-wrapper">
+
+            <table>
+              <thead>
+                <tr>
+                  <th>NO.</th>
+                  <th>METHOD</th>
+                  <th>ENDPOINT</th>
+                  <th>STATUS</th>
+                  <th>DETAIL</th>
+                </tr>
+              </thead>
+
+              <tbody>
+                {auditLogs.map((log, index) => (
+                  <tr key={log.id || index}>
+                    <td>{index + 1}</td>
+
+                    <td>
+                      {log.method || log.action || log.event || '-'}
+                    </td>
+
+                    <td>
+                      {log.path || log.endpoint || '-'}
+                    </td>
+
+                    <td>
+                      {log.status_code || log.status || '-'}
+                    </td>
+
+                    <td>
+                      {log.detail || log.message || '-'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+          </div>
+
+        ) : (
+          <p>
+            Belum ada daftar log yang dapat ditampilkan.
+            Periksa struktur respons endpoint /audit-logs.
+          </p>
+        )}
+
+      </section>
+
+    </>
+  )
+
+  // ==================================================
+  // REPORT PAGE
+  // ==================================================
+
+  const renderReportPage = () => (
+    <>
+
+      <section className="welcome-section">
+        <div>
+          <span className="welcome-label">ANALYTICS</span>
+          <h2>Laporan Klinik</h2>
+
+          <p>
+            Statistik dan ringkasan aktivitas sistem.
+          </p>
+        </div>
+      </section>
+
+      <section className="content-card">
+
+        <div className="card-header">
+          <div>
+            <h3>Filter Laporan</h3>
+            <p>Pilih jenis laporan yang ingin ditampilkan.</p>
+          </div>
+        </div>
+
+        {pageError && (
+          <p className="error-message">{pageError}</p>
+        )}
+
+        <div className="form-group">
+          <label htmlFor="report-kind">Jenis Laporan</label>
+
+          <select
+            id="report-kind"
+            value={reportKind}
+            onChange={(event) => {
+              setReportKind(event.target.value)
+              fetchReport(event.target.value)
+            }}
+          >
+            <option value="status">Status</option>
+            <option value="success">Success</option>
+            <option value="errors">Errors</option>
+          </select>
+        </div>
+
+        <div className="form-actions">
+
+          <button
+            className="primary-button"
+            type="button"
+            onClick={() => fetchReport(reportKind)}
+            disabled={loadingReport}
+          >
+            <RefreshCw size={16} />
+            {loadingReport ? 'Memuat...' : 'Tampilkan Laporan'}
+          </button>
+
+          <button
+            className="cancel-button"
+            type="button"
+            onClick={handleExportReport}
+            disabled={exporting}
+          >
+            <Download size={16} />
+            {exporting ? 'Mengekspor...' : 'Ekspor CSV'}
+          </button>
+
+        </div>
+
+      </section>
+
+      <section className="content-card report-result">
+
+        <div className="card-header">
+          <div>
+            <h3>Hasil Laporan</h3>
+            <p>Respons laporan yang dikirim backend.</p>
+          </div>
+        </div>
+
+        {loadingReport ? (
+          <p>Memuat laporan...</p>
+        ) : report ? (
+          <pre className="report-json">
+            {JSON.stringify(report, null, 2)}
+          </pre>
+        ) : (
+          <p>Belum ada laporan yang dimuat.</p>
+        )}
+
+      </section>
+
+    </>
+  )
+
+  // ==================================================
+  // SETTINGS PAGE
+  // ==================================================
+
+  const renderSettingsPage = () => (
+    <>
+
+      <section className="welcome-section">
+        <div>
+          <span className="welcome-label">ACCOUNT</span>
+          <h2>Pengaturan Akun</h2>
+          <p>Informasi pengguna yang sedang login.</p>
+        </div>
+      </section>
+
+      <section className="content-card">
+
+        <div className="card-header">
+          <div>
+            <h3>Profil Pengguna</h3>
+            <p>Data profil dari endpoint /auth/me.</p>
+          </div>
+        </div>
+
+        <div className="form-grid">
+
+          <div className="form-group">
+            <label>Nama Lengkap</label>
+            <input value={displayName} readOnly />
+          </div>
+
+          <div className="form-group">
+            <label>Email</label>
+            <input value={user?.email || '-'} readOnly />
+          </div>
+
+          <div className="form-group">
+            <label>Role</label>
+            <input value={displayRole} readOnly />
+          </div>
+
+          <div className="form-group">
+            <label>Status Akun</label>
+            <input
+              value={
+                user?.is_active === true
+                  ? 'Aktif'
+                  : user?.is_active === false
+                    ? 'Tidak aktif'
+                    : 'Tidak diketahui'
+              }
+              readOnly
+            />
+          </div>
+
+        </div>
+
+        <div className="form-actions">
+          <button
+            className="cancel-button"
+            type="button"
+            onClick={onLogout}
+          >
+            <LogOut size={17} />
+            Keluar dari Akun
+          </button>
+        </div>
+
+      </section>
+
+    </>
+  )
+
+  // ==================================================
+  // PAGE ROUTER
+  // ==================================================
+
+  const renderPageContent = () => {
+
+    switch (activePage) {
+
+      case 'Dashboard':
+        return renderDashboard()
+
+      case 'Data Pasien':
+        return renderPatientsPage()
+
+      case 'Audit Log':
+        return renderAuditPage()
+
+      case 'Laporan':
+        return renderReportPage()
+
+      case 'Pengaturan':
+        return renderSettingsPage()
+
+      case 'Manajemen Dokter':
+        return (
+          <ModulePlaceholder
+            title="Manajemen Dokter"
+            description="Pengelolaan profil dokter, spesialisasi, kontak, dan status praktik."
+            icon={Stethoscope}
+          />
+        )
+
+      case 'Jadwal Praktik':
+        return (
+          <ModulePlaceholder
+            title="Jadwal Praktik"
+            description="Pengaturan hari praktik, jam pelayanan, dan ketersediaan dokter."
+            icon={CalendarClock}
+          />
+        )
+
+      case 'Pendaftaran':
+        return (
+          <ModulePlaceholder
+            title="Pendaftaran Pemeriksaan"
+            description="Pendaftaran pasien berdasarkan dokter dan jadwal praktik."
+            icon={ClipboardPlus}
+          />
+        )
+
+      case 'Antrean Digital':
+        return (
+          <ModulePlaceholder
+            title="Antrean Digital"
+            description="Pembuatan nomor antrean dan pengelolaan status pelayanan pasien."
+            icon={ListOrdered}
+          />
+        )
+
+      case 'Monitoring Real-Time':
+        return (
+          <ModulePlaceholder
+            title="Real-Time Monitoring"
+            description="Pemantauan perubahan antrean secara langsung melalui koneksi real-time."
+            icon={Radio}
+          />
+        )
+
+      case 'Riwayat Kunjungan':
+        return (
+          <ModulePlaceholder
+            title="Riwayat Kunjungan"
+            description="Rekam riwayat pemeriksaan dan pelayanan pasien."
+            icon={History}
+          />
+        )
+
+      case 'AI Evaluator':
+        return (
+          <ModulePlaceholder
+            title="AI Evaluator"
+            description="Evaluasi kelengkapan administrasi pasien serta penanganan retry dan fallback."
+            icon={BrainCircuit}
+          />
+        )
+
+      default:
+        return renderDashboard()
+    }
+  }
+
+  // ==================================================
+  // MAIN LAYOUT
+  // ==================================================
+
   return (
+
     <div className="app-container">
 
+      {/* MOBILE OVERLAY */}
+
+      {sidebarOpen && (
+        <button
+          type="button"
+          className="sidebar-overlay"
+          aria-label="Tutup menu"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+
       {/* SIDEBAR */}
-      <aside className="sidebar">
+
+      <aside className={`sidebar ${sidebarOpen ? 'sidebar-open' : ''}`}>
+
         <div className="brand">
+
           <div className="brand-icon">
             <HeartPulse size={25} />
           </div>
+
           <div>
             <h2>KlinikFlow</h2>
             <span>Clinic Management</span>
           </div>
+
+          <button
+            className="sidebar-close"
+            type="button"
+            onClick={() => setSidebarOpen(false)}
+            aria-label="Tutup sidebar"
+          >
+            <X size={20} />
+          </button>
+
         </div>
 
-        <div className="menu-label">MENU UTAMA</div>
+        {navigationGroups.map((group) => (
 
-        <nav className="sidebar-nav">
-          {navigation.map((item, index) => {
-            const Icon = item.icon
+          <div className="navigation-group" key={group.title}>
 
-            return (
-              <button
-                key={item.label}
-                className={`nav-item ${index === 0 ? 'active' : ''}`}
-                type="button"
-              >
-                <Icon size={19} />
-                <span>{item.label}</span>
-              </button>
-            )
-          })}
-        </nav>
+            <div className="menu-label">
+              {group.title}
+            </div>
 
-        <div className="menu-label settings-label">PREFERENSI</div>
+            <nav className="sidebar-nav">
 
-        <button className="nav-item" type="button">
+              {group.items.map((item) => {
+
+                const Icon = item.icon
+
+                return (
+                  <button
+                    key={item.label}
+                    type="button"
+                    className={`nav-item ${
+                      activePage === item.label ? 'active' : ''
+                    }`}
+                    onClick={() => handleNavigation(item.label)}
+                  >
+
+                    <Icon size={19} />
+
+                    <span>{item.label}</span>
+
+                    {item.status === 'planned' && (
+                      <span className="nav-planned-dot" title="Belum terintegrasi" />
+                    )}
+
+                    {activePage === item.label && (
+                      <ChevronRight size={15} className="nav-chevron" />
+                    )}
+
+                  </button>
+                )
+
+              })}
+
+            </nav>
+
+          </div>
+
+        ))}
+
+        <div className="menu-label settings-label">
+          PREFERENSI
+        </div>
+
+        <button
+          type="button"
+          className={`nav-item ${
+            activePage === 'Pengaturan' ? 'active' : ''
+          }`}
+          onClick={() => handleNavigation('Pengaturan')}
+        >
           <Settings size={19} />
           <span>Pengaturan</span>
         </button>
 
+        {/* SIDEBAR PROFILE */}
+
         <div className="sidebar-bottom">
+
           <div className="profile-card">
-            <div className="avatar">AD</div>
-            <div className="profile-info">
-              <strong>Admin Klinik</strong>
-              <span>Administrator</span>
+
+            <div className="avatar">
+              {getInitials(displayName)}
             </div>
-            <MoreHorizontal size={20} />
+
+            <div className="profile-info">
+              <strong>{displayName}</strong>
+              <span>{displayRole}</span>
+            </div>
+
+            <UserCog size={19} />
+
           </div>
 
           <button
@@ -206,546 +1571,232 @@ function Dashboard({ onLogout }) {
             <LogOut size={18} />
             Keluar
           </button>
+
         </div>
+
       </aside>
 
       {/* MAIN CONTENT */}
+
       <main className="main-content">
 
-        {/* HEADER */}
+        {/* TOPBAR */}
+
         <header className="topbar">
+
           <div className="page-heading">
-            <button className="mobile-menu" type="button">
+
+            <button
+              className="mobile-menu"
+              type="button"
+              onClick={() => setSidebarOpen(true)}
+              aria-label="Buka menu"
+            >
               <Menu size={22} />
             </button>
+
             <div>
-              <h1>Dashboard</h1>
-              <p>Selamat datang kembali di KlinikFlow!</p>
+              <h1>{activePage}</h1>
+              <p>Clinic Management System</p>
             </div>
+
           </div>
 
           <div className="topbar-actions">
-            <button className="search-button" type="button">
+
+            <button
+              className="search-button"
+              type="button"
+              onClick={() => handleNavigation('Data Pasien')}
+              title="Cari pasien"
+            >
               <Search size={19} />
             </button>
 
-            <button className="notification-button" type="button">
+            <button
+              className="notification-button"
+              type="button"
+              onClick={() => handleNavigation('Audit Log')}
+              title="Lihat audit log"
+            >
               <Bell size={20} />
-              <span></span>
             </button>
 
             <div className="topbar-profile">
-              <div className="avatar">AD</div>
-              <div>
-                <strong>Admin Klinik</strong>
-                <span>Administrator</span>
+
+              <div className="avatar">
+                {getInitials(displayName)}
               </div>
+
+              <div>
+                <strong>{displayName}</strong>
+                <span>{displayRole}</span>
+              </div>
+
             </div>
+
           </div>
+
         </header>
 
+        {/* PAGE CONTENT */}
+
         <div className="dashboard-content">
-
-          {/* WELCOME */}
-          <section className="welcome-section">
-            <div>
-              <span className="welcome-label">OVERVIEW</span>
-              <h2>Ringkasan Klinik</h2>
-              <p>Pantau aktivitas dan informasi klinik hari ini.</p>
-            </div>
-
-            <button className="date-button" type="button">
-              <CalendarDays size={17} />
-              24 Desember 2026
-            </button>
-          </section>
-
-          {/* STATISTICS */}
-          <section className="stats-grid">
-
-            <div className="stat-card">
-              <div className="stat-top">
-                <div className="stat-icon blue">
-                  <Users size={22} />
-                </div>
-                <span className="stat-trend">
-                  <TrendingUp size={14} /> 12%
-                </span>
-              </div>
-              <p>Total Pasien</p>
-              <h3>1.248</h3>
-              <span className="stat-description">
-                Dibandingkan bulan lalu
-              </span>
-            </div>
-
-            <div className="stat-card">
-              <div className="stat-top">
-                <div className="stat-icon green">
-                  <UserRound size={22} />
-                </div>
-                <span className="stat-trend">
-                  <TrendingUp size={14} /> 8%
-                </span>
-              </div>
-              <p>Pasien Hari Ini</p>
-              <h3>32</h3>
-              <span className="stat-description">
-                Kunjungan hari ini
-              </span>
-            </div>
-
-            <div className="stat-card">
-              <div className="stat-top">
-                <div className="stat-icon orange">
-                  <Activity size={22} />
-                </div>
-                <span className="stat-neutral">Aktif</span>
-              </div>
-              <p>Menunggu Pemeriksaan</p>
-              <h3>8</h3>
-              <span className="stat-description">
-                Pasien dalam antrean
-              </span>
-            </div>
-
-            <div className="stat-card">
-              <div className="stat-top">
-                <div className="stat-icon purple">
-                  <ClipboardList size={22} />
-                </div>
-                <span className="stat-trend">
-                  <TrendingUp size={14} /> 5%
-                </span>
-              </div>
-              <p>Total Aktivitas</p>
-              <h3>156</h3>
-              <span className="stat-description">
-                Aktivitas tercatat
-              </span>
-            </div>
-
-          </section>
-          
-          {showAddPatient && (
-            <div className="add-patient-form">
-              <div className="card-header">
-                <div>
-                  <h3>Tambah Pasien Baru</h3>
-                  <p>Masukkan informasi pasien yang akan didaftarkan.</p>
-                </div>
-              </div>
-
-              <form onSubmit={handleAddPatient}>
-                <div className="form-grid">
-
-                  <div className="form-group">
-                    <label>Nama Pasien</label>
-                    <input
-                      type="text"
-                      value={newPatient.name}
-                      onChange={(e) =>
-                        setNewPatient({
-                          ...newPatient,
-                          name: e.target.value
-                        })
-                      }
-                      placeholder="Masukkan nama pasien"
-                      minLength="3"
-                      maxLength="100"
-                      required
-                    />
-                  </div>
-
-                  <div className="form-group">
-                    <label>Tanggal Lahir</label>
-                    <input
-                      type="date"
-                      value={newPatient.birth_date}
-                      onChange={(e) =>
-                        setNewPatient({
-                          ...newPatient,
-                          birth_date: e.target.value
-                        })
-                      }
-                      required
-                    />
-                  </div>
-
-                  <div className="form-group">
-                    <label>Nomor Telepon</label>
-                    <input
-                      type="tel"
-                      value={newPatient.phone}
-                      onChange={(e) =>
-                        setNewPatient({
-                          ...newPatient,
-                          phone: e.target.value
-                        })
-                      }
-                      placeholder="Contoh: 081234567890"
-                      pattern="\+?[0-9]{8,15}"
-                      required
-                    />
-                  </div>
-
-                  <div className="form-group">
-                    <label>Alamat</label>
-                    <input
-                      type="text"
-                      value={newPatient.address}
-                      onChange={(e) =>
-                        setNewPatient({
-                          ...newPatient,
-                          address: e.target.value
-                        })
-                      }
-                      placeholder="Masukkan alamat pasien"
-                      minLength="3"
-                      maxLength="250"
-                      required
-                    />
-                  </div>
-
-                </div>
-
-                <div className="form-actions">
-                  <button
-                    type="submit"
-                    className="primary-button"
-                    disabled={savingPatient}
-                  >
-                    {savingPatient ? 'Menyimpan...' : 'Simpan Pasien'}
-                  </button>
-
-                  <button
-                    type="button"
-                    className="cancel-button"
-                    onClick={() => setShowAddPatient(false)}
-                    disabled={savingPatient}
-                  >
-                    Batal
-                  </button>
-                </div>
-              </form>
-            </div>
-          )}
-
-          {editingPatient && (
-            <section className="edit-patient-form">
-              <div className="card-header">
-                <div>
-                  <h3>Edit Data Pasien</h3>
-                  <p>Perbarui informasi pasien yang terdaftar.</p>
-                </div>
-              </div>
-
-              <form onSubmit={handleEditPatient}>
-                <div className="form-grid">
-                  <div className="form-group">
-                    <label htmlFor="edit-name">Nama Pasien</label>
-                    <input
-                      id="edit-name"
-                      type="text"
-                      value={editingPatient.name}
-                      onChange={(e) =>
-                        setEditingPatient({
-                          ...editingPatient,
-                          name: e.target.value
-                        })
-                      }
-                      minLength="3"
-                      maxLength="100"
-                      required
-                    />
-                  </div>
-
-                  <div className="form-group">
-                    <label htmlFor="edit-birth-date">Tanggal Lahir</label>
-                    <input
-                      id="edit-birth-date"
-                      type="date"
-                      value={editingPatient.birth_date}
-                      onChange={(e) =>
-                        setEditingPatient({
-                          ...editingPatient,
-                          birth_date: e.target.value
-                        })
-                      }
-                      required
-                    />
-                  </div>
-
-                  <div className="form-group">
-                    <label htmlFor="edit-phone">Nomor Telepon</label>
-                    <input
-                      id="edit-phone"
-                      type="tel"
-                      value={editingPatient.phone}
-                      onChange={(e) =>
-                        setEditingPatient({
-                          ...editingPatient,
-                          phone: e.target.value
-                        })
-                      }
-                      pattern="\+?[0-9]{8,15}"
-                      required
-                    />
-                  </div>
-
-                  <div className="form-group">
-                    <label htmlFor="edit-address">Alamat</label>
-                    <input
-                      id="edit-address"
-                      type="text"
-                      value={editingPatient.address}
-                      onChange={(e) =>
-                        setEditingPatient({
-                          ...editingPatient,
-                          address: e.target.value
-                        })
-                      }
-                      minLength="3"
-                      maxLength="250"
-                      required
-                    />
-                  </div>
-                </div>
-
-                <div className="form-actions">
-                  <button
-                    type="submit"
-                    className="primary-button"
-                    disabled={savingPatient}
-                  >
-                    {savingPatient ? 'Menyimpan...' : 'Simpan Perubahan'}
-                  </button>
-
-                  <button
-                    type="button"
-                    className="cancel-button"
-                    onClick={() => setEditingPatient(null)}
-                    disabled={savingPatient}
-                  >
-                    Batal
-                  </button>
-                </div>
-              </form>
-            </section>
-          )}
-
-
-          {/* PATIENT TABLE */}
-          <section className="content-card">
-
-            <div className="card-header">
-              <div>
-                <h3>Pasien Terbaru</h3>
-                <p>Daftar pasien yang terdaftar di klinik.</p>
-              </div>
-
-              <button
-                className="primary-button"
-                type="button"
-                onClick={() => setShowAddPatient(true)}
-              >
-                <Plus size={18} />
-                Tambah Pasien
-              </button>
-            </div>
-
-            <div className="table-wrapper">
-              <table>
-                <thead>
-                  <tr>
-                    <th>ID PASIEN</th>
-                    <th>NAMA PASIEN</th>
-                    <th>JENIS KELAMIN</th>
-                    <th>TANGGAL</th>
-                    <th>STATUS</th>
-                    <th>AKSI</th>
-                  </tr>
-                </thead>
-
-                <tbody>
-                  {loadingPatients ? (
-                    <tr>
-                      <td colSpan="6">Memuat data pasien...</td>
-                    </tr>
-                  ) : patientError ? (
-                    <tr>
-                      <td colSpan="6">{patientError}</td>
-                    </tr>
-                  ) : patients.length === 0 ? (
-                    <tr>
-                      <td colSpan="6">Belum ada data pasien.</td>
-                    </tr>
-                  ) : (
-                    patients.map((patient) => (
-                      <tr key={patient.id}>
-                        <td className="patient-id">
-                          PT-{String(patient.id).padStart(3, '0')}
-                        </td>
-
-                        <td>
-                          <div className="patient-name">
-                            <div className="patient-avatar">
-                              {patient.name.charAt(0)}
-                            </div>
-                            <strong>{patient.name}</strong>
-                          </div>
-                        </td>
-
-                        <td>-</td>
-                        <td>{patient.birth_date}</td>
-                        <td>-</td>
-
-                        <td>
-                          <div style={{ position: 'relative' }}>
-                            <button
-                              className="action-button"
-                              type="button"
-                              aria-label={`Aksi ${patient.name}`}
-                              onClick={() =>
-                                setActiveActionPatientId(
-                                  activeActionPatientId === patient.id ? null : patient.id
-                                )
-                              }
-                            >
-                              <MoreHorizontal size={20} />
-                            </button>
-
-                            {activeActionPatientId === patient.id && (
-                              <div
-                                style={{
-                                  position: 'absolute',
-                                  right: 0,
-                                  top: '100%',
-                                  background: 'white',
-                                  border: '1px solid #e5e7eb',
-                                  borderRadius: '8px',
-                                  padding: '6px',
-                                  minWidth: '130px',
-                                  zIndex: 10,
-                                  boxShadow: '0 4px 12px rgba(0,0,0,0.1)'
-                                }}
-                              >
-                                <button
-                                  type="button"
-                                  style={{
-                                    display: 'block',
-                                    width: '100%',
-                                    padding: '8px',
-                                    border: 'none',
-                                    background: 'transparent',
-                                    textAlign: 'left',
-                                    cursor: 'pointer'
-                                  }}
-                                  onClick={() => {
-                                    setEditingPatient({ ...patient })
-                                    setShowAddPatient(false)
-                                    setActiveActionPatientId(null)
-                                  }}
-                                >
-                                  Edit Pasien
-                                </button>
-
-                                <button
-                                  type="button"
-                                  style={{
-                                    display: 'block',
-                                    width: '100%',
-                                    padding: '8px',
-                                    border: 'none',
-                                    background: 'transparent',
-                                    color: '#dc2626',
-                                    textAlign: 'left',
-                                    cursor: 'pointer'
-                                  }}
-                                  onClick={() => {
-                                    setActiveActionPatientId(null)
-                                    handleDeletePatient(patient)
-                                  }}
-                                >
-                                  Hapus Pasien
-                                </button>
-                              </div>
-                            )}
-                          </div>   
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            <div className="table-footer">
-              Menampilkan 4 pasien terbaru
-              <button type="button">Lihat Semua Pasien →</button>
-            </div>
-
-          </section>
-
-          {/* FOOTER */}
-          <footer className="dashboard-footer">
-            <span>© 2026 KlinikFlow. All rights reserved.</span>
-            <span>Clinic Management System</span>
-          </footer>
-
+          {renderPageContent()}
         </div>
+
+        {/* FOOTER */}
+
+        <footer className="dashboard-footer">
+          <span>© 2026 KlinikFlow. All rights reserved.</span>
+          <span>Clinic Management System</span>
+        </footer>
+
       </main>
+
     </div>
+
   )
 }
 
+// ==================================================
+// APPLICATION AUTHENTICATION
+// ==================================================
+
 function App() {
+
   const [user, setUser] = useState(null)
   const [checkingAuth, setCheckingAuth] = useState(true)
+  const [authError, setAuthError] = useState('')
+
+  // -----------------------------------------------
+  // LOAD CURRENT USER
+  // -----------------------------------------------
 
   const loadUser = async () => {
+    const profile = await getCurrentUser()
+    setUser(profile)
+    setAuthError('')
+    return profile
+  }
+
+  // -----------------------------------------------
+  // CHECK EXISTING TOKEN
+  // -----------------------------------------------
+
+  useEffect(() => {
+
+    let mounted = true
+
+    const checkAuthentication = async () => {
+
+      const token = localStorage.getItem('access_token')
+
+      if (!token) {
+        if (mounted) setCheckingAuth(false)
+        return
+      }
+
+      try {
+        const profile = await getCurrentUser()
+
+        if (mounted) {
+          setUser(profile)
+        }
+
+      } catch {
+        logoutUser()
+
+        if (mounted) {
+          setUser(null)
+          setAuthError('Sesi login berakhir. Silakan login kembali.')
+        }
+
+      } finally {
+        if (mounted) {
+          setCheckingAuth(false)
+        }
+      }
+
+    }
+
+    checkAuthentication()
+
+    return () => {
+      mounted = false
+    }
+
+  }, [])
+
+  // -----------------------------------------------
+  // LOGIN SUCCESS
+  // -----------------------------------------------
+
+  const handleLogin = async () => {
     try {
-      const profile = await getCurrentUser()
-      setUser(profile)
+      setAuthError('')
+      await loadUser()
     } catch (error) {
       logoutUser()
-      setUser(null)
+
+      setAuthError(
+        getErrorMessage(error, 'Gagal mengambil profil pengguna.')
+      )
+
       throw error
     }
   }
 
-  useEffect(() => {
-    const checkLogin = async () => {
-      const token = localStorage.getItem('access_token')
+  // -----------------------------------------------
+  // LOGOUT
+  // -----------------------------------------------
 
-      if (token) {
-        try {
-          await loadUser()
-        } catch {
-          // Token tidak valid, pengguna diminta login kembali
-        }
-      }
+  const handleLogout = () => {
+    logoutUser()
+    setUser(null)
+    setAuthError('')
+  }
 
-      setCheckingAuth(false)
-    }
-
-    checkLogin()
-  }, [])
+  // -----------------------------------------------
+  // LOADING
+  // -----------------------------------------------
 
   if (checkingAuth) {
-    return <div style={{ padding: 30 }}>Memeriksa sesi login...</div>
+    return (
+      <div className="auth-loading">
+        <HeartPulse size={34} />
+        <p>Memeriksa sesi login KlinikFlow...</p>
+      </div>
+    )
   }
 
+  // -----------------------------------------------
+  // LOGIN PAGE
+  // -----------------------------------------------
+
   if (!user) {
-    return <Login onLogin={loadUser} />
+    return (
+      <>
+        {authError && (
+          <div className="auth-error-message">
+            <AlertCircle size={17} />
+            {authError}
+          </div>
+        )}
+
+        <Login onLogin={handleLogin} />
+      </>
+    )
   }
+
+  // -----------------------------------------------
+  // APPLICATION
+  // -----------------------------------------------
 
   return (
     <Dashboard
-      onLogout={() => {
-        logoutUser()
-        setUser(null)
-      }}
+      user={user}
+      onLogout={handleLogout}
     />
   )
 }

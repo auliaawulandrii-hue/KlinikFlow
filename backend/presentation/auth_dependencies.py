@@ -63,7 +63,14 @@ def require_roles(*allowed_roles: str) -> Callable:
         current_user=Depends(get_current_user)
     ):
 
-        if current_user.role not in allowed_roles:
+        # Normalisasi role agar perbedaan huruf besar/kecil atau spasi
+        # tidak menyebabkan akun dengan role yang sama ditolak.
+        user_role = str(current_user.role or "").strip().lower()
+        normalized_allowed_roles = {
+            str(role).strip().lower() for role in allowed_roles
+        }
+
+        if user_role not in normalized_allowed_roles:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail="Anda tidak memiliki izin untuk mengakses fitur ini"

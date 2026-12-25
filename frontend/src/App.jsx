@@ -1,6 +1,10 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import Login from './Login'
+import OperationalModules from './OperationalModules'
+import AIEvaluator from './AIEvaluator'
+import AuditLogPage from './AuditLogPage'
+import RenderingComparison from './RenderingComparison'
 
 import {
   getCurrentUser,
@@ -9,9 +13,14 @@ import {
   createPatient,
   updatePatient,
   deletePatient,
-  getAuditLogs,
   getReport,
   exportReport,
+
+  // Doctor Management
+  getDoctors,
+  createDoctor,
+  updateDoctor,
+  deleteDoctor,
 } from './services/api'
 
 import {
@@ -61,20 +70,21 @@ const navigationGroups = [
     items: [
       { label: 'Dashboard', icon: LayoutDashboard, status: 'ready' },
       { label: 'Data Pasien', icon: Users, status: 'ready' },
-      { label: 'Manajemen Dokter', icon: Stethoscope, status: 'planned' },
-      { label: 'Jadwal Praktik', icon: CalendarClock, status: 'planned' },
-      { label: 'Pendaftaran', icon: ClipboardPlus, status: 'planned' },
-      { label: 'Antrean Digital', icon: ListOrdered, status: 'planned' },
-      { label: 'Monitoring Real-Time', icon: Radio, status: 'planned' },
-      { label: 'Riwayat Kunjungan', icon: History, status: 'planned' },
+      { label: 'Manajemen Dokter', icon: Stethoscope, status: 'ready' },
+      { label: 'Jadwal Praktik', icon: CalendarClock, status: 'ready' },
+      { label: 'Pendaftaran', icon: ClipboardPlus, status: 'ready' },
+      { label: 'Antrean Digital', icon: ListOrdered, status: 'ready' },
+      { label: 'Monitoring Real-Time', icon: Radio, status: 'ready' },
+      { label: 'Riwayat Kunjungan', icon: History, status: 'ready' },
     ],
   },
   {
     title: 'SISTEM',
     items: [
-      { label: 'AI Evaluator', icon: BrainCircuit, status: 'planned' },
+      { label: 'AI Evaluator', icon: BrainCircuit, status: 'ready' },
       { label: 'Audit Log', icon: ClipboardList, status: 'ready' },
       { label: 'Laporan', icon: FileText, status: 'ready' },
+      { label: 'CSR & SSR', icon: LayoutDashboard, status: 'ready' },
     ],
   },
 ]
@@ -210,16 +220,31 @@ function Dashboard({ user, onLogout }) {
   // -----------------------------------------------
 
   const [patients, setPatients] = useState([])
-  const [auditLogs, setAuditLogs] = useState([])
-  const [auditSummary, setAuditSummary] = useState(null)
   const [report, setReport] = useState(null)
+
+  // DOCTOR DATA STATE
+  const [doctors, setDoctors] = useState([])
+  const [loadingDoctors, setLoadingDoctors] = useState(false)
+  const [savingDoctor, setSavingDoctor] = useState(false)
+  const [doctorError, setDoctorError] = useState('')
+
+  const [showAddDoctor, setShowAddDoctor] = useState(false)
+  const [editingDoctor, setEditingDoctor] = useState(null)
+  const [activeActionDoctorId, setActiveActionDoctorId] = useState(null)
+
+  const emptyDoctor = {
+    user_id: '',
+    specialization: '',
+    license_number: '',
+  }
+
+  const [newDoctor, setNewDoctor] = useState(emptyDoctor)
 
   // -----------------------------------------------
   // LOADING STATE
   // -----------------------------------------------
 
   const [loadingPatients, setLoadingPatients] = useState(true)
-  const [loadingAudit, setLoadingAudit] = useState(false)
   const [loadingReport, setLoadingReport] = useState(false)
 
   const [savingPatient, setSavingPatient] = useState(false)
@@ -281,6 +306,10 @@ function Dashboard({ user, onLogout }) {
 
   const canDeletePatients = userRole === 'admin'
 
+  // Hak akses manajemen dokter
+  const canViewDoctors = ['admin', 'doctor', 'staff'].includes(userRole)
+  const canManageDoctors = userRole === 'admin'
+
   const displayName =
     user?.full_name ||
     user?.name ||
@@ -312,34 +341,6 @@ function Dashboard({ user, onLogout }) {
   }
 
   // ==================================================
-  // FETCH AUDIT LOGS
-  // ==================================================
-
-  const fetchAuditLogs = async () => {
-    try {
-      setLoadingAudit(true)
-      setPageError('')
-
-      const response = await getAuditLogs()
-
-      if (Array.isArray(response)) {
-        setAuditLogs(response)
-        setAuditSummary(null)
-      } else {
-        setAuditLogs(getArrayData(response))
-        setAuditSummary(response)
-      }
-
-    } catch (error) {
-      setPageError(
-        getErrorMessage(error, 'Gagal mengambil audit log.')
-      )
-    } finally {
-      setLoadingAudit(false)
-    }
-  }
-
-  // ==================================================
   // FETCH REPORT
   // ==================================================
 
@@ -362,6 +363,112 @@ function Dashboard({ user, onLogout }) {
   }
 
   // ==================================================
+  // FETCH DOCTORS
+  // ==================================================
+
+  const fetchDoctors = async () => {
+    try {
+      setLoadingDoctors(true)
+      setDoctorError('')
+
+      const response = await getDoctors()
+      setDoctors(getArrayData(response))
+    } catch (error) {
+      setDoctorError(
+        getErrorMessage(error, 'Gagal mengambil data dokter.')
+      )
+    } finally {
+      setLoadingDoctors(false)
+    }
+  }
+
+  // ==================================================
+  // DOCTOR CRUD
+  // ==================================================
+
+  const handleAddDoctor = async (event) => {
+    event.preventDefault()
+
+    if (!canManageDoctors) {
+      setDoctorError('Hanya Admin yang dapat menambahkan data dokter.')
+      return
+    }
+
+    try {
+      setSavingDoctor(true)
+      setDoctorError('')
+
+      await createDoctor({
+        user_id: Number(newDoctor.user_id),
+        specialization: newDoctor.specialization.trim(),
+        license_number: newDoctor.license_number.trim(),
+      })
+
+      await fetchDoctors()
+      setNewDoctor(emptyDoctor)
+      setShowAddDoctor(false)
+    } catch (error) {
+      setDoctorError(
+        getErrorMessage(error, 'Gagal menambahkan data dokter.')
+      )
+    } finally {
+      setSavingDoctor(false)
+    }
+  }
+
+  const handleEditDoctor = async (event) => {
+    event.preventDefault()
+
+    if (!canManageDoctors || !editingDoctor) return
+
+    try {
+      setSavingDoctor(true)
+      setDoctorError('')
+
+      await updateDoctor(editingDoctor.id, {
+        user_id: Number(editingDoctor.user_id),
+        specialization: editingDoctor.specialization.trim(),
+        license_number: editingDoctor.license_number.trim(),
+      })
+
+      await fetchDoctors()
+      setEditingDoctor(null)
+    } catch (error) {
+      setDoctorError(
+        getErrorMessage(error, 'Gagal memperbarui data dokter.')
+      )
+    } finally {
+      setSavingDoctor(false)
+    }
+  }
+
+  const handleDeleteDoctor = async (doctor) => {
+    if (!canManageDoctors) {
+      setDoctorError('Hanya Admin yang dapat menghapus data dokter.')
+      return
+    }
+
+    const confirmed = window.confirm(
+      `Apakah kamu yakin ingin menghapus data dokter dengan ID ${doctor.id}?`
+    )
+
+    if (!confirmed) return
+
+    try {
+      setDoctorError('')
+      await deleteDoctor(doctor.id)
+      await fetchDoctors()
+    } catch (error) {
+      setDoctorError(
+        getErrorMessage(
+          error,
+          'Gagal menghapus data dokter. Pastikan dokter tidak memiliki jadwal praktik.'
+        )
+      )
+    }
+  }
+
+  // ==================================================
   // INITIAL DATA
   // ==================================================
 
@@ -374,14 +481,14 @@ function Dashboard({ user, onLogout }) {
   }, [userRole])
 
   useEffect(() => {
-    if (activePage === 'Audit Log') {
-      fetchAuditLogs()
-    }
-
     if (activePage === 'Laporan') {
       fetchReport(reportKind)
     }
-  }, [activePage])
+
+    if (activePage === 'Manajemen Dokter' && canViewDoctors) {
+      fetchDoctors()
+    }
+  }, [activePage, userRole])
 
   // ==================================================
   // ADD PATIENT
@@ -529,7 +636,12 @@ function Dashboard({ user, onLogout }) {
     setEditingPatient(null)
     setActiveActionPatientId(null)
 
+    setShowAddDoctor(false)
+    setEditingDoctor(null)
+    setActiveActionDoctorId(null)
+
     setPatientError('')
+    setDoctorError('')
     setPageError('')
   }
 
@@ -925,6 +1037,286 @@ function Dashboard({ user, onLogout }) {
   }
 
   // ==================================================
+  // DOCTOR FORM
+  // ==================================================
+
+  const renderDoctorForm = (isEditing = false) => {
+    if (!canManageDoctors) return null
+
+    const doctor = isEditing ? editingDoctor : newDoctor
+    const setDoctor = isEditing ? setEditingDoctor : setNewDoctor
+    const submitHandler = isEditing ? handleEditDoctor : handleAddDoctor
+
+    return (
+      <section className="content-card patient-form-card">
+        <div className="card-header">
+          <div>
+            <h3>{isEditing ? 'Edit Data Dokter' : 'Tambah Dokter Baru'}</h3>
+            <p>
+              {isEditing
+                ? 'Perbarui informasi dokter.'
+                : 'Masukkan ID akun pengguna yang memiliki role dokter.'}
+            </p>
+          </div>
+        </div>
+
+        <form onSubmit={submitHandler}>
+          <div className="form-grid">
+            <div className="form-group">
+              <label htmlFor={isEditing ? 'edit-doctor-user' : 'doctor-user'}>
+                User ID
+              </label>
+              <input
+                id={isEditing ? 'edit-doctor-user' : 'doctor-user'}
+                type="number"
+                min="1"
+                value={doctor.user_id ?? ''}
+                onChange={(event) =>
+                  setDoctor({ ...doctor, user_id: event.target.value })
+                }
+                placeholder="Masukkan ID akun pengguna dokter"
+                required
+              />
+            </div>
+
+            <div className="form-group">
+              <label htmlFor={isEditing ? 'edit-doctor-specialization' : 'doctor-specialization'}>
+                Spesialisasi
+              </label>
+              <input
+                id={isEditing ? 'edit-doctor-specialization' : 'doctor-specialization'}
+                type="text"
+                minLength="3"
+                maxLength="100"
+                value={doctor.specialization || ''}
+                onChange={(event) =>
+                  setDoctor({ ...doctor, specialization: event.target.value })
+                }
+                placeholder="Contoh: Dokter Umum"
+                required
+              />
+            </div>
+
+            <div className="form-group">
+              <label htmlFor={isEditing ? 'edit-doctor-license' : 'doctor-license'}>
+                Nomor SIP
+              </label>
+              <input
+                id={isEditing ? 'edit-doctor-license' : 'doctor-license'}
+                type="text"
+                minLength="3"
+                maxLength="50"
+                value={doctor.license_number || ''}
+                onChange={(event) =>
+                  setDoctor({ ...doctor, license_number: event.target.value })
+                }
+                placeholder="Masukkan nomor izin praktik"
+                required
+              />
+            </div>
+          </div>
+
+          <div className="form-actions">
+            <button
+              type="submit"
+              className="primary-button"
+              disabled={savingDoctor}
+            >
+              {savingDoctor
+                ? 'Menyimpan...'
+                : isEditing
+                  ? 'Simpan Perubahan'
+                  : 'Simpan Dokter'}
+            </button>
+
+            <button
+              type="button"
+              className="cancel-button"
+              onClick={() => {
+                setShowAddDoctor(false)
+                setEditingDoctor(null)
+              }}
+              disabled={savingDoctor}
+            >
+              Batal
+            </button>
+          </div>
+        </form>
+      </section>
+    )
+  }
+
+  // ==================================================
+  // DOCTOR TABLE
+  // ==================================================
+
+  const renderDoctorTable = () => (
+    <section className="content-card">
+      <div className="card-header">
+        <div>
+          <h3>Daftar Dokter</h3>
+          <p>Data dokter yang tersimpan di database KlinikFlow.</p>
+        </div>
+
+        <div className="form-actions">
+          <button
+            className="cancel-button"
+            type="button"
+            onClick={fetchDoctors}
+            disabled={loadingDoctors}
+          >
+            <RefreshCw size={16} />
+            Refresh
+          </button>
+
+          {canManageDoctors && (
+            <button
+              className="primary-button"
+              type="button"
+              onClick={() => {
+                setEditingDoctor(null)
+                setNewDoctor(emptyDoctor)
+                setShowAddDoctor(true)
+              }}
+            >
+              <Plus size={18} />
+              Tambah Dokter
+            </button>
+          )}
+        </div>
+      </div>
+
+      {doctorError && (
+        <p className="error-message">{doctorError}</p>
+      )}
+
+      <div className="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>ID DOKTER</th>
+              <th>USER ID</th>
+              <th>SPESIALISASI</th>
+              <th>NOMOR SIP</th>
+              <th>AKSI</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            {loadingDoctors ? (
+              <tr>
+                <td colSpan="5">Memuat data dokter...</td>
+              </tr>
+            ) : doctors.length === 0 ? (
+              <tr>
+                <td colSpan="5">Belum ada data dokter.</td>
+              </tr>
+            ) : (
+              doctors.map((doctor) => (
+                <tr key={doctor.id}>
+                  <td className="patient-id">
+                    DR-{String(doctor.id).padStart(3, '0')}
+                  </td>
+                  <td>{doctor.user_id}</td>
+                  <td>{doctor.specialization || '-'}</td>
+                  <td>{doctor.license_number || '-'}</td>
+                  <td>
+                    {canManageDoctors ? (
+                      <div className="patient-action-wrapper">
+                        <button
+                          className="action-button"
+                          type="button"
+                          aria-label={`Aksi dokter ${doctor.id}`}
+                          onClick={() =>
+                            setActiveActionDoctorId(
+                              activeActionDoctorId === doctor.id
+                                ? null
+                                : doctor.id
+                            )
+                          }
+                        >
+                          <MoreHorizontal size={20} />
+                        </button>
+
+                        {activeActionDoctorId === doctor.id && (
+                          <div className="patient-action-menu">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingDoctor({
+                                  ...doctor,
+                                  user_id: String(doctor.user_id),
+                                })
+                                setShowAddDoctor(false)
+                                setActiveActionDoctorId(null)
+                              }}
+                            >
+                              Edit Dokter
+                            </button>
+
+                            <button
+                              type="button"
+                              className="delete-action"
+                              onClick={() => {
+                                setActiveActionDoctorId(null)
+                                handleDeleteDoctor(doctor)
+                              }}
+                            >
+                              Hapus Dokter
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    ) : (
+                      <span className="read-only-label">Lihat saja</span>
+                    )}
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="table-footer">
+        Menampilkan {doctors.length} dokter
+      </div>
+    </section>
+  )
+
+  // ==================================================
+  // DOCTOR PAGE
+  // ==================================================
+
+  const renderDoctorsPage = () => {
+    if (!canViewDoctors) {
+      return (
+        <ModulePlaceholder
+          title="Akses Ditolak"
+          description="Role akun ini tidak memiliki izin melihat data dokter."
+          icon={LockKeyhole}
+        />
+      )
+    }
+
+    return (
+      <>
+        <section className="welcome-section">
+          <div>
+            <span className="welcome-label">DOCTOR MANAGEMENT</span>
+            <h2>Manajemen Dokter</h2>
+            <p>Kelola data akun dokter, spesialisasi, dan nomor izin praktik.</p>
+          </div>
+        </section>
+
+        {showAddDoctor && renderDoctorForm(false)}
+        {editingDoctor && renderDoctorForm(true)}
+        {renderDoctorTable()}
+      </>
+    )
+  }
+
+  // ==================================================
   // DASHBOARD PAGE
   // ==================================================
 
@@ -1067,115 +1459,6 @@ function Dashboard({ user, onLogout }) {
   // AUDIT LOG PAGE
   // ==================================================
 
-  const renderAuditPage = () => (
-    <>
-
-      <section className="welcome-section">
-        <div>
-          <span className="welcome-label">SYSTEM MONITORING</span>
-          <h2>Audit Log</h2>
-
-          <p>
-            Riwayat aktivitas dan request sistem KlinikFlow.
-          </p>
-        </div>
-
-        <button
-          className="cancel-button"
-          type="button"
-          onClick={fetchAuditLogs}
-          disabled={loadingAudit}
-        >
-          <RefreshCw size={16} />
-          Refresh
-        </button>
-      </section>
-
-      {pageError && (
-        <p className="error-message">{pageError}</p>
-      )}
-
-      {auditSummary && !Array.isArray(auditSummary) && (
-        <section className="content-card">
-          <div className="card-header">
-            <div>
-              <h3>Ringkasan Audit</h3>
-              <p>Ringkasan aktivitas dari backend.</p>
-            </div>
-          </div>
-
-          <pre className="report-json">
-            {JSON.stringify(auditSummary, null, 2)}
-          </pre>
-        </section>
-      )}
-
-      <section className="content-card">
-
-        <div className="card-header">
-          <div>
-            <h3>Riwayat Request</h3>
-            <p>Detail aktivitas yang tersedia dari backend.</p>
-          </div>
-        </div>
-
-        {loadingAudit ? (
-          <p>Memuat audit log...</p>
-        ) : auditLogs.length > 0 ? (
-
-          <div className="table-wrapper">
-
-            <table>
-              <thead>
-                <tr>
-                  <th>NO.</th>
-                  <th>METHOD</th>
-                  <th>ENDPOINT</th>
-                  <th>STATUS</th>
-                  <th>DETAIL</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {auditLogs.map((log, index) => (
-                  <tr key={log.id || index}>
-                    <td>{index + 1}</td>
-
-                    <td>
-                      {log.method || log.action || log.event || '-'}
-                    </td>
-
-                    <td>
-                      {log.path || log.endpoint || '-'}
-                    </td>
-
-                    <td>
-                      {log.status_code || log.status || '-'}
-                    </td>
-
-                    <td>
-                      {log.detail || log.message || '-'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-
-          </div>
-
-        ) : (
-          <p>
-            Belum ada daftar log yang dapat ditampilkan.
-            Periksa struktur respons endpoint /audit-logs.
-          </p>
-        )}
-
-      </section>
-
-    </>
-  )
-
-  // ==================================================
   // REPORT PAGE
   // ==================================================
 
@@ -1361,7 +1644,7 @@ function Dashboard({ user, onLogout }) {
         return renderPatientsPage()
 
       case 'Audit Log':
-        return renderAuditPage()
+        return <AuditLogPage user={user} />
 
       case 'Laporan':
         return renderReportPage()
@@ -1370,67 +1653,20 @@ function Dashboard({ user, onLogout }) {
         return renderSettingsPage()
 
       case 'Manajemen Dokter':
-        return (
-          <ModulePlaceholder
-            title="Manajemen Dokter"
-            description="Pengelolaan profil dokter, spesialisasi, kontak, dan status praktik."
-            icon={Stethoscope}
-          />
-        )
+        return renderDoctorsPage()
 
       case 'Jadwal Praktik':
-        return (
-          <ModulePlaceholder
-            title="Jadwal Praktik"
-            description="Pengaturan hari praktik, jam pelayanan, dan ketersediaan dokter."
-            icon={CalendarClock}
-          />
-        )
-
       case 'Pendaftaran':
-        return (
-          <ModulePlaceholder
-            title="Pendaftaran Pemeriksaan"
-            description="Pendaftaran pasien berdasarkan dokter dan jadwal praktik."
-            icon={ClipboardPlus}
-          />
-        )
-
       case 'Antrean Digital':
-        return (
-          <ModulePlaceholder
-            title="Antrean Digital"
-            description="Pembuatan nomor antrean dan pengelolaan status pelayanan pasien."
-            icon={ListOrdered}
-          />
-        )
-
       case 'Monitoring Real-Time':
-        return (
-          <ModulePlaceholder
-            title="Real-Time Monitoring"
-            description="Pemantauan perubahan antrean secara langsung melalui koneksi real-time."
-            icon={Radio}
-          />
-        )
-
       case 'Riwayat Kunjungan':
-        return (
-          <ModulePlaceholder
-            title="Riwayat Kunjungan"
-            description="Rekam riwayat pemeriksaan dan pelayanan pasien."
-            icon={History}
-          />
-        )
+        return <OperationalModules page={activePage} user={user} />
 
       case 'AI Evaluator':
-        return (
-          <ModulePlaceholder
-            title="AI Evaluator"
-            description="Evaluasi kelengkapan administrasi pasien serta penanganan retry dan fallback."
-            icon={BrainCircuit}
-          />
-        )
+        return <AIEvaluator user={user} />
+
+      case 'CSR & SSR':
+        return <RenderingComparison />
 
       default:
         return renderDashboard()

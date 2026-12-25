@@ -1,0 +1,75 @@
+name: KlinikFlow CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: klinikflow_ci
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci_ephemeral_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci -d klinikflow_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://ci:ci_ephemeral_password@localhost:5432/klinikflow_ci
+      JWT_SECRET_KEY: ci-only-placeholder-not-for-production
+      JWT_ALGORITHM: HS256
+      SECRET_TOKEN: ci-only-token
+      VITE_API_URL: http://127.0.0.1:8001
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - name: Install Python dependencies
+        run: python -m pip install -r backend/requirements.txt
+      - name: Python source check
+        run: python -m compileall -q backend scripts
+      - name: Validate configuration and PostgreSQL migrations
+        run: |
+          python scripts/check_environment.py
+          python -m alembic upgrade head
+          python -m alembic current
+      - name: Backend unit and integration tests
+        run: python -m pytest backend/tests -q
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            websocket-server/package-lock.json
+            rendering-server/package-lock.json
+      - name: Install JavaScript packages
+        run: |
+          npm ci --prefix frontend
+          npm ci --prefix websocket-server
+          npm ci --prefix rendering-server
+      - name: JavaScript source check
+        run: |
+          node --check websocket-server/server.js
+          node --check rendering-server/server.mjs
+          node --check rendering-server/csr.mjs
+      - name: WebSocket unit tests
+        run: npm test --prefix websocket-server
+      - name: Rendering unit tests
+        run: npm test --prefix rendering-server
+      - name: Build React frontend
+        run: npm run build --prefix frontend

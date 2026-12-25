@@ -1,0 +1,21 @@
+{
+  "name": "klinikflow-rendering",
+  "version": "1.0.0",
+  "description": "KlinikFlow Materi 10 rendering comparison",
+  "main": "server.mjs",
+  "scripts": {
+    "test": "node --test server.test.mjs",
+    "start": "node server.mjs",
+    "audit": "node audit.mjs",
+    "test:browser": "node browser-check.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "module",
+  "private": true,
+  "devDependencies": {
+    "chrome-launcher": "1.2.3",
+    "lighthouse": "13.9.1"
+  }
+}

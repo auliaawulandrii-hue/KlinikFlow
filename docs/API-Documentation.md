@@ -1,0 +1,61 @@
+# API Documentation — KlinikFlow
+
+Sumber: spesifikasi OpenAPI FastAPI yang dihasilkan dari route aktual. Base URL: http://127.0.0.1:8001. Swagger: /docs, schema JSON: /openapi.json.
+Otorisasi menggunakan Bearer JWT; route bertanda JWT memeriksa akun aktif serta role yang ditetapkan route. Respons 401: tidak terautentikasi, 403: tidak diizinkan. Validasi Pydantic dapat menghasilkan 422. Aturan bisnis dapat menghasilkan 400/404/409.
+
+| Method | Endpoint | Fungsi | Akses | Status sukses |
+|---|---|---|---|---|
+| POST | `/auth/register` | Register | Publik | 201 |
+| POST | `/auth/login` | Login | Publik | 200 |
+| GET | `/auth/me` | Get My Profile | JWT | 200 |
+| GET | `/api/patients` | Get Patients | JWT | 200 |
+| POST | `/api/patients` | Create Patient | JWT | 201 |
+| GET | `/api/patients/{patient_id}` | Get Patient | JWT | 200 |
+| PUT | `/api/patients/{patient_id}` | Update Patient | JWT | 200 |
+| DELETE | `/api/patients/{patient_id}` | Delete Patient | JWT | 204 |
+| GET | `/api/doctors` | Get Doctors | JWT | 200 |
+| POST | `/api/doctors` | Create Doctor | JWT | 201 |
+| GET | `/api/doctors/{doctor_id}` | Get Doctor | JWT | 200 |
+| PUT | `/api/doctors/{doctor_id}` | Update Doctor | JWT | 200 |
+| DELETE | `/api/doctors/{doctor_id}` | Delete Doctor | JWT | 204 |
+| GET | `/api/schedules` | Get Schedules | JWT | 200 |
+| POST | `/api/schedules` | Create Schedule | JWT | 201 |
+| GET | `/api/schedules/{schedule_id}` | Get Schedule | JWT | 200 |
+| PUT | `/api/schedules/{schedule_id}` | Update Schedule | JWT | 200 |
+| DELETE | `/api/schedules/{schedule_id}` | Delete Schedule | JWT | 204 |
+| GET | `/api/schedules/doctor/{doctor_id}` | Get Schedules By Doctor | JWT | 200 |
+| GET | `/api/registrations` | Get Registrations | JWT | 200 |
+| POST | `/api/registrations` | Create Registration | JWT | 201 |
+| GET | `/api/registrations/{registration_id}` | Get Registration | JWT | 200 |
+| PUT | `/api/registrations/{registration_id}` | Update Registration | JWT | 200 |
+| DELETE | `/api/registrations/{registration_id}` | Delete Registration | JWT | 204 |
+| GET | `/api/registrations/patient/{patient_id}` | Get Registrations By Patient | JWT | 200 |
+| GET | `/api/registrations/schedule/{schedule_id}` | Get Registrations By Schedule | JWT | 200 |
+| GET | `/api/queues` | Get Queues | JWT | 200 |
+| POST | `/api/queues` | Create Queue | JWT | 201 |
+| GET | `/api/queues/{queue_id}` | Get Queue | JWT | 200 |
+| GET | `/api/queues/schedule/{schedule_id}` | Get Queues By Schedule | JWT | 200 |
+| PATCH | `/api/queues/{queue_id}/status` | Update Queue Status | JWT | 200 |
+| GET | `/api/visits` | Get Visits | JWT | 200 |
+| POST | `/api/visits` | Create Visit | JWT | 201 |
+| GET | `/api/visits/{visit_id}` | Get Visit | JWT | 200 |
+| PATCH | `/api/visits/{visit_id}` | Update Visit | JWT | 200 |
+| GET | `/api/visits/registration/{registration_id}` | Get Visit By Registration | JWT | 200 |
+| POST | `/api/ai-evaluator/evaluate` | Evaluate Documentation | JWT | 200 |
+| GET | `/` | Home | Publik | 200 |
+| GET | `/health` | Health Check | Publik | 200 |
+| GET | `/audit-logs` | Get Audit Logs | JWT | 200 |
+| GET | `/reports` | Get Report | JWT | 200 |
+| GET | `/reports/export` | Export Report | JWT | 200 |
+
+## Contoh request (data fiktif)
+
+POST /api/patients: name, birth_date (YYYY-MM-DD), phone, address. POST /api/registrations: patient_id, schedule_id, complaint. ID pendaftaran merupakan primary key relasional; tidak ada kebutuhan tiket/token transaksi publik tambahan.
+POST /api/ai-evaluator/evaluate: diagnosis, treatment, notes. Response mencakup score, grade, similarity_score, notes, status, checks, summary, disclaimer, evaluator, source, attempts, fallback_used. Nilai similarity_score merepresentasikan kelengkapan, bukan akurasi diagnosis.
+
+## WebSocket dan rendering
+- FastAPI: ws://127.0.0.1:8001/ws/queues, autentikasi melalui pesan awal. Event antrean dan kunjungan, tanpa data rekam medis.
+- Node.js: ws://127.0.0.1:8002/ws/monitoring, autentikasi, presence dan server push tiap 5 detik.
+- Rendering Node.js: POST /session, GET /csr, GET /ssr, GET /api/queue-summary, dan sesi logout. Buka melalui menu CSR & SSR; token tidak ada dalam URL.
+
+Detail request, response, skema dan role dapat diperiksa pada kode route dan Swagger. Jangan masukkan data pasien asli atau token ke screenshot publik.

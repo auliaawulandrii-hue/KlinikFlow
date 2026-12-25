@@ -24,3 +24,10 @@ docs/materi10/Lighthouse-*.json
 docs/materi10-simulasi/Lighthouse-*.html
 docs/materi10-simulasi/Lighthouse-*.json
 docs/materi10-simulasi/queue-summary.json
+
+# Aggregate metrics are safe to version; raw Lighthouse reports stay local.
+!docs/materi10/lighthouse-results.json
+!docs/materi10-simulasi/lighthouse-results.json
+
+# Local Git evidence captured after release preparation
+docs/materi3-local/

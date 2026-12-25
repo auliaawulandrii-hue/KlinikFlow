@@ -1,0 +1,46 @@
+[
+  {
+    "page": "csr",
+    "url": "http://127.0.0.1:8003/csr",
+    "fcp_ms": 1059.752,
+    "lcp_ms": 1059.752,
+    "score": 100,
+    "lighthouseVersion": "13.9.1",
+    "fetchTime": "2026-12-25T09:24:20.391Z",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "settings": {
+      "formFactor": "mobile",
+      "throttlingMethod": "devtools",
+      "throttling": {
+        "rttMs": 150,
+        "throughputKbps": 1638.4,
+        "requestLatencyMs": 150,
+        "downloadThroughputKbps": 1600,
+        "uploadThroughputKbps": 750,
+        "cpuSlowdownMultiplier": 4
+      }
+    }
+  },
+  {
+    "page": "ssr",
+    "url": "http://127.0.0.1:8003/ssr",
+    "fcp_ms": 973.991,
+    "lcp_ms": 973.991,
+    "score": 100,
+    "lighthouseVersion": "13.9.1",
+    "fetchTime": "2026-12-25T09:24:34.130Z",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/159.0.0.0 Safari/537.36",
+    "settings": {
+      "formFactor": "mobile",
+      "throttlingMethod": "devtools",
+      "throttling": {
+        "rttMs": 150,
+        "throughputKbps": 1638.4,
+        "requestLatencyMs": 150,
+        "downloadThroughputKbps": 1600,
+        "uploadThroughputKbps": 750,
+        "cpuSlowdownMultiplier": 4
+      }
+    }
+  }
+]

@@ -1,23 +1,27 @@
-# Git dan CI/CD — persiapan rilis KlinikFlow
+# Git dan CI/CD — finalisasi lokal KlinikFlow
 
-## Workflow
 Repository: https://github.com/auliaawulandrii-hue/KlinikFlow
 
-- Branch main menyimpan versi integrasi.
-- Branch yang telah ada: feat/audit-log, feat/solid, feat/layered-architecture, feat/postgresql-integration, feat/auth-rbac, feat/frontend-nextjs.
-- Merge historis feat/audit-log, feat/solid, layered architecture dan database tetap dipertahankan; tidak ada rewrite history.
-- Branch feat/final-integration berisi penyempurnaan materi 1–10, test, pengamanan template environment, dan dokumen rilis.
-- Integrasi dilakukan dengan merge --no-ff dan tag rilis v1.0.0 setelah pemeriksaan lokal.
-- Pipeline .github/workflows/ci.yml menjalankan pemeriksaan kode, migration PostgreSQL pada service CI terpisah, pytest, npm ci, tes WebSocket dan CSR/SSR, serta build React.
+## Workflow dan riwayat
 
-## Kebijakan file
-.env, secret/token lokal, logs, node_modules, .venv, dist, laporan CSV hasil ekspor, tangkapan layar klinik, dan laporan Lighthouse mentah tidak dimasukkan ke commit ini. Bukti asli tetap ada pada folder proyek lokal; ringkasan metrik dan dokumentasi yang tidak berisi rahasia dapat diikutkan. File clinic-report.csv hasil ekspor dikeluarkan dari tracking, tidak dihapus dari perangkat.
+- Branch `main` menyimpan versi integrasi.
+- Branch historis: `feat/audit-log`, `feat/solid`, `feat/layered-architecture`, `feat/postgresql-integration`, `feat/auth-rbac`, `feat/frontend-nextjs`, serta `feat/final-integration`.
+- Merge historis tetap dipertahankan; tidak ada rewrite history.
+- Tag `v1.0.0` tersedia dan menunjuk versi terdahulu (`8038ebf`); tidak dipindahkan ke commit final.
+- Perubahan detail pasien, UI, dan dokumentasi final diintegrasikan pada `main` lokal. Periksa commit terbarunya dengan `git log -1 --oneline`.
+- Commit terakhir yang telah dipublikasikan saat finalisasi lokal: `b326baf`. [Run GitHub Actions](https://github.com/auliaawulandrii-hue/KlinikFlow/actions/runs/51811570736) sukses, 19/19 tahap. Tidak mengklaim run ini menguji commit final baru.
+- Pipeline `.github/workflows/ci.yml` memeriksa environment, migration pada service PostgreSQL CI terpisah, pytest, npm ci, tes WebSocket dan CSR/SSR, serta build React.
+- Commit final harus dipush untuk menjalankan CI remote terhadap commit final; statusnya saat ini menunggu push. Lihat [hasil QA lokal](Hasil-Pengujian-Lanjutan.md).
 
-Konfigurasi database aktual sebelumnya pernah masuk riwayat Git. .env.example kini berupa placeholder. Rotasi kredensial lama perlu dilakukan atau dikonfirmasi oleh pemilik database; jangan mengubah konfigurasi proyek lain secara sepihak. Tidak ada nilai rahasia ditampilkan pada bukti.
+## Kebijakan file dan kredensial
 
-## Pemeriksaan dan pengumpulan bukti
-- Pemeriksaan lokal: lihat Hasil-Pengujian-Lanjutan.md.
-- Setelah commit/push disetujui dan workflow dijalankan, buka tab Actions pada repository; pilih workflow KlinikFlow CI. Simpan screenshot hasil lengkap, termasuk nama job dan status setiap tahap.
-- Bukti branch, merge, commit, tag dapat dibuat dari halaman GitHub atau dari git branch, git log --graph --oneline --decorate --all, git log --merges --oneline, dan git tag.
-- Bukti screenshot dari demonstrasi lokal tidak menggantikan screenshot pipeline GitHub; beri label lokal atau remote sesuai sumber sebenarnya.
-- Jangan unggah screenshot yang memuat data pasien, token, atau konfigurasi rahasia.
+.env, secret/token lokal, logs, node_modules, .venv, dist, laporan CSV hasil ekspor, tangkapan layar klinik, dan laporan Lighthouse mentah tidak dimasukkan dalam commit finalisasi. Bukti asli disimpan pada folder lokal; dokumentasi dan diagram tanpa rahasia dapat dilacak Git. File clinic-report.csv yang sebelumnya dikeluarkan dari tracking tetap disimpan pada perangkat.
+
+Konfigurasi database aktual sebelumnya pernah masuk riwayat Git. .env.example sekarang menggunakan placeholder. Rotasi kredensial lama diperlukan secara terkoordinasi sebelum deployment; sesuai arahan pemilik, password dan konfigurasi aktif tidak diubah pada tahap finalisasi. Jangan mengubah konfigurasi proyek lain secara sepihak.
+
+## Bukti dan langkah verifikasi remote
+
+- `git status -sb`, `git log -1 --oneline`, `git log --graph --oneline --decorate --all`, `git log --merges --oneline`, `git tag` menunjukkan status dan riwayat lokal.
+- Bukti repository, tag, dan Actions versi sebelumnya disimpan pada `docs/materi3-local/`; cek SHA dan tanggal pada bukti sebelum dipakai.
+- Setelah push commit final: buka tab Actions, cari workflow KlinikFlow CI dengan SHA yang sama, tunggu hasil, lalu ambil screenshot run dan seluruh tahap job.
+- Bukti QA lokal bukan pengganti pipeline remote. Jangan unggah screenshot yang berisi informasi pasien asli, token, atau konfigurasi rahasia.

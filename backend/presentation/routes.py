@@ -7,6 +7,10 @@ from fastapi import (
 
 from sqlalchemy.orm import Session
 
+from backend.business_logic.patient_detail_service import PatientDetailService
+from backend.data_access.patient_detail_repository import PatientDetailRepository
+from backend.schemas.patient_detail import PatientDetailResponse
+
 from backend.database.connection import get_db
 
 from backend.schemas.patient import (
@@ -99,6 +103,21 @@ def get_patient(
 ):
 
     return service.get_patient(patient_id)
+
+
+# READ-ONLY DETAIL (the existing GET /{patient_id} contract is unchanged).
+@router.get("/{patient_id}/detail", response_model=PatientDetailResponse)
+def get_patient_detail(
+    patient_id: int,
+    response: Response,
+    db: Session = Depends(get_db),
+    current_user=Depends(require_roles("admin", "doctor", "staff")),
+):
+    response.headers["Cache-Control"] = "no-store"
+    service = PatientDetailService(
+        PatientService(PatientRepository(db)), PatientDetailRepository(db)
+    )
+    return service.get_detail(patient_id, current_user)
 
 
 # UPDATE PATIENT

@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import Login from './Login'
 import OperationalModules from './OperationalModules'
+import PatientDetail from './PatientDetail'
 import AIEvaluator from './AIEvaluator'
 import AuditLogPage from './AuditLogPage'
 import RenderingComparison from './RenderingComparison'
@@ -269,6 +270,7 @@ function Dashboard({ user, onLogout }) {
 
   const [showAddPatient, setShowAddPatient] = useState(false)
   const [editingPatient, setEditingPatient] = useState(null)
+  const [selectedPatientDetail, setSelectedPatientDetail] = useState(null)
   const [activeActionPatientId, setActiveActionPatientId] = useState(null)
 
   const [searchPatient, setSearchPatient] = useState('')
@@ -652,6 +654,7 @@ function Dashboard({ user, onLogout }) {
     setShowAddPatient(false)
     setEditingPatient(null)
     setPatientPhoneError(false)
+    setSelectedPatientDetail(null)
     setActiveActionPatientId(null)
 
     setShowAddDoctor(false)
@@ -982,7 +985,7 @@ function Dashboard({ user, onLogout }) {
 
                     <td>
 
-                      {(canEditPatients || canDeletePatients) ? (
+                      {canViewPatients ? (
 
                         <div className="patient-action-wrapper">
 
@@ -1004,6 +1007,18 @@ function Dashboard({ user, onLogout }) {
                           {activeActionPatientId === patient.id && (
 
                             <div className="patient-action-menu">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedPatientDetail({
+                                    id: patient.id,
+                                    number: patientNumberById.get(patient.id),
+                                  })
+                                  setActiveActionPatientId(null)
+                                }}
+                              >
+                                Lihat Detail
+                              </button>
 
                               {canEditPatients && (
                                 <button
@@ -1933,7 +1948,14 @@ function Dashboard({ user, onLogout }) {
         </footer>
 
       </main>
-
+      {canViewPatients && selectedPatientDetail && (
+        <PatientDetail
+          key={selectedPatientDetail.id}
+          patientId={selectedPatientDetail.id}
+          displayNumber={patientNumberById.get(selectedPatientDetail.id) || selectedPatientDetail.number}
+          onClose={() => setSelectedPatientDetail(null)}
+        />
+      )}
     </div>
 
   )

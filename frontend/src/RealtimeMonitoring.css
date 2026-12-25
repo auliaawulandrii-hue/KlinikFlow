@@ -15,3 +15,20 @@
 .monitor-notice { font-size: 13px; color: #637084; margin: 0; }
 .monitor-history > .monitor-notice { padding: 16px; }
 @media (max-width: 600px) { .realtime-monitor .card-header { flex-wrap: wrap; } .monitor-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); } }
+
+/* Inset monitoring content to the same card grid as the header. */
+.realtime-monitor { gap: 14px; padding-bottom: 24px; min-width: 0; }
+.realtime-monitor > :not(.card-header) { margin-inline: 24px; min-width: 0; }
+.realtime-monitor .card-header { gap: 12px; padding-bottom: 12px; }
+.realtime-monitor .card-header > div { min-width: 0; }
+.monitor-metric { min-width: 0; }
+.monitor-metric strong { overflow-wrap: anywhere; font-size: clamp(19px, 2vw, 24px); }
+.monitor-status { max-width: 100%; white-space: normal; }
+.monitor-summary-time { margin-block: 0; }
+@media (max-width: 700px) {
+    .realtime-monitor { padding-bottom: 18px; gap: 12px; }
+    .realtime-monitor > :not(.card-header) { margin-inline: 17px; }
+    .realtime-monitor .card-header { flex-wrap: wrap; }
+    .monitor-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .monitor-history-header { flex-wrap: wrap; }
+}

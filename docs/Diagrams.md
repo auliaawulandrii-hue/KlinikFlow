@@ -2,6 +2,8 @@
 
 Diagram Mermaid berikut dapat dirender pada Markdown GitHub/IDE pendukung Mermaid. Relasi mengikuti model ORM aktual, bukan rancangan awal yang mungkin berbeda.
 
+Unduh gambar vektor untuk laporan: [Use Case Diagram (SVG)](UseCaseDiagram.svg), [ERD (SVG)](ERD.svg), [Class Diagram (SVG)](ClassDiagram.svg). Versi gambar dihasilkan dari relasi/kelas pada sumber Mermaid di bawah (Use Case dikelompokkan berdasarkan hak akses).
+
 ## Use Case Diagram (aktor dan fungsi)
 ```mermaid
 flowchart LR
@@ -12,6 +14,7 @@ flowchart LR
     Login([Login])
     Dash([Dashboard])
     Master([Kelola pasien dan jadwal])
+    Detail([Lihat detail data pasien])
     Doctor([Kelola data dokter])
     Reg([Pendaftaran])
     Queue([Kelola antrean])
@@ -22,9 +25,9 @@ flowchart LR
     Monitor([Monitoring real-time])
     Render([CSR dan SSR])
   end
-  Admin --- Login & Dash & Master & Doctor & Reg & Queue & Evaluasi & Audit & Report & Monitor & Render
-  Staff --- Login & Dash & Master & Reg & Queue & Report & Monitor & Render
-  Dokter --- Login & Dash & Visit & Evaluasi & Report & Monitor & Render
+  Admin --- Login & Dash & Master & Detail & Doctor & Reg & Queue & Evaluasi & Audit & Report & Monitor & Render
+  Staff --- Login & Dash & Master & Detail & Reg & Queue & Report & Monitor & Render
+  Dokter --- Login & Dash & Detail & Visit & Evaluasi & Report & Monitor & Render
 ```
 
 ## Entity Relationship Diagram (ERD)
@@ -57,7 +60,7 @@ erDiagram
   }
   DOCTORS {
     int id PK
-    int user_id FK
+    int user_id FK, UK
     string specialization
     string license_number UK
   }
@@ -79,14 +82,14 @@ erDiagram
   }
   QUEUES {
     int id PK
-    int registration_id FK
+    int registration_id FK, UK
     int queue_number
     string status
     datetime called_at
   }
   VISITS {
     int id PK
-    int registration_id FK
+    int registration_id FK, UK
     string diagnosis
     string treatment
     string notes
@@ -138,14 +141,22 @@ classDiagram
     <<interface>>
     +export(data) str
   }
-  class StatusReport
-  class ErrorReport
-  class SuccessReport
+  class StatusReport {
+    +generate(logs) dict
+  }
+  class ErrorReport {
+    +generate(logs) dict
+  }
+  class SuccessReport {
+    +generate(logs) dict
+  }
   class ReportService {
     +generator
     +generate_report(logs)
   }
-  class CSVExporter
+  class CSVExporter {
+    +export(data) str
+  }
   IReportGenerator <|.. StatusReport
   IReportGenerator <|.. ErrorReport
   IReportGenerator <|.. SuccessReport
@@ -156,6 +167,7 @@ classDiagram
     +validate_patient(data)
     +create_patient(data)
     +get_patient(id)
+    +get_all_patients()
     +update_patient(id,data)
     +delete_patient(id)
   }
@@ -168,6 +180,48 @@ classDiagram
     +delete(id)
   }
   PatientService --> PatientRepository
+  class PatientDetailService {
+    +patients
+    +history
+    +get_detail(patient_id, viewer)
+  }
+  class PatientDetailRepository {
+    +db
+    +get_history(patient_id, doctor_user_id)
+  }
+  class PatientDetailResponse {
+    +patient
+    +age_years
+    +history
+  }
+  class PatientHistoryEntry {
+    +registration_id
+    +practice_date
+    +queue_status
+    +visit_time
+    +clinical_access
+  }
+  PatientDetailService --> PatientService
+  PatientDetailService --> PatientDetailRepository
+  PatientDetailService --> PatientDetailResponse
+  PatientDetailResponse *-- PatientHistoryEntry
+  class DashboardService {
+    +repository
+    +get_summary(now)
+  }
+  class DashboardRepository {
+    +db
+    +counts(day_start, day_end)
+  }
+  class DashboardSummary {
+    +total_patients
+    +total_doctors
+    +visits_today
+    +active_queues
+    +clinic_date
+  }
+  DashboardService --> DashboardRepository
+  DashboardService --> DashboardSummary
   class IAIEvaluator {
     <<interface>>
     +evaluate(data) dict

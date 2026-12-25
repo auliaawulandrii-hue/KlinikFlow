@@ -1,0 +1,111 @@
+/* Patient detail only: does not change existing forms or tables. */
+.patient-detail-dialog {
+    width: min(860px, calc(100% - 32px));
+    max-width: none;
+    max-height: min(90dvh, 880px);
+    padding: 0;
+    margin: auto;
+    border: 1px solid #dfe6f0;
+    border-radius: 18px;
+    background: #fff;
+    color: #17263b;
+    box-shadow: 0 24px 80px #15253b38;
+    overflow: hidden;
+}
+.patient-detail-dialog[open] { display: flex; flex-direction: column; }
+.patient-detail-dialog::backdrop { background: #14243b6b; }
+.patient-detail-header, .patient-detail-footer {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 20px 24px; flex-shrink: 0;
+}
+.patient-detail-header { border-bottom: 1px solid #e4eaf2; gap: 16px; }
+.patient-detail-header h2 { font-size: 21px; line-height: 1.3; margin: 0 0 5px; }
+.patient-detail-header p { margin: 0; color: #65758b; font-size: 13px; }
+.patient-detail-close {
+    border: 1px solid #e2e8f0; background: #fff; color: #56677e;
+    width: 38px; height: 38px; flex: 0 0 38px; border-radius: 9px;
+    display: grid; place-items: center; cursor: pointer;
+}
+.patient-detail-close:hover { background: #f1f5f9; }
+.patient-detail-body { overflow-y: auto; padding: 22px 24px; min-height: 0; }
+.patient-detail-profile {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 13px;
+    margin-bottom: 20px;
+}
+.patient-detail-avatar {
+    width: 56px; height: 56px; flex-shrink: 0; display: grid; place-items: center;
+    color: #2563d8; background: #eaf1ff; border-radius: 14px;
+}
+.patient-detail-profile h3 { margin: 0 0 4px; font-size: 19px; overflow-wrap: anywhere; }
+.patient-detail-profile p { margin: 0; color: #68778b; font-size: 13px; }
+.patient-detail-refresh { margin-left: auto; }
+.patient-detail-section { margin-bottom: 21px; }
+.patient-detail-section > h3 { display: flex; align-items: center; gap: 8px; font-size: 15px; margin: 0 0 12px; }
+.patient-detail-section > h3 svg { color: #2563d8; flex-shrink: 0; }
+.patient-detail-grid {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px; margin: 0; padding: 15px;
+    background: #f6f8fb; border: 1px solid #e5eaf2; border-radius: 11px;
+}
+.patient-detail-field { min-width: 0; }
+.patient-detail-field dt { font-size: 12px; color: #65758b; margin: 0 0 4px; }
+.patient-detail-field dd { font-size: 14px; font-weight: 500; margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.patient-detail-wide { grid-column: 1 / -1; }
+.patient-detail-counts { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; margin-bottom: 22px; }
+.patient-detail-counts > div {
+    border: 1px solid #e4eaf2; border-radius: 11px; padding: 12px;
+    display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 7px;
+}
+.patient-detail-counts svg { color: #2563d8; }
+.patient-detail-counts span { font-size: 12px; color: #65758b; }
+.patient-detail-counts strong { grid-column: 1/-1; font-size: 22px; }
+.patient-detail-history-row { border: 1px solid #e4eaf2; border-radius: 11px; padding: 14px; margin-bottom: 11px; }
+.patient-detail-history-heading { display: flex; align-items: start; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.patient-detail-history-heading h4 { font-size: 14px; margin: 0 0 4px; }
+.patient-detail-history-heading h4 span { font-weight: 400; color: #65758b; }
+.patient-detail-history-heading p, .patient-detail-muted { margin: 0 0 9px; font-size: 12px; color: #65758b; overflow-wrap: anywhere; }
+.patient-detail-history-grid { grid-template-columns: repeat(3,minmax(0,1fr)); padding: 12px; gap: 10px; background: #f9fafc; }
+.patient-detail-status {
+    flex-shrink: 0; border-radius: 999px; padding: 5px 9px;
+    font-size: 11px; font-weight: 600; background: #eaf1ff; color: #2457ad;
+}
+.patient-detail-status-completed { background: #e6f7ee; color: #166534; }
+.patient-detail-status-cancelled, .patient-detail-status-canceled { background: #fff0f0; color: #9f3434; }
+.patient-detail-clinical { margin-top: 12px; }
+.patient-detail-clinical summary { font-size: 13px; font-weight: 600; cursor: pointer; color: #2457ad; }
+.patient-detail-clinical .patient-detail-grid { margin-top: 10px; }
+.patient-detail-clinical .patient-detail-muted { margin-top: 9px; }
+.patient-detail-empty, .patient-detail-loading { color: #65758b; text-align: center; padding: 24px 12px; background: #f6f8fb; border-radius: 10px; font-size: 14px; }
+.patient-detail-error { border: 1px solid #fecaca; background: #fff5f5; color: #a32323; border-radius: 10px; padding: 15px; display: flex; align-items: flex-start; gap: 10px; }
+.patient-detail-error svg { flex-shrink: 0; }
+.patient-detail-error p { margin: 6px 0 13px; font-size: 13px; }
+.patient-detail-footer { border-top: 1px solid #e4eaf2; justify-content: flex-end; padding-top: 13px; padding-bottom: 13px; }
+@media (max-width: 600px) {
+    .patient-detail-dialog { width: calc(100% - 16px); max-height: 94dvh; border-radius: 12px; }
+    .patient-detail-header, .patient-detail-body, .patient-detail-footer { padding-left: 14px; padding-right: 14px; }
+    .patient-detail-profile h3 { font-size: 17px; }
+    .patient-detail-refresh { margin-left: 0; }
+    .patient-detail-history-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .patient-detail-counts { gap: 6px; }
+    .patient-detail-counts > div { padding: 8px; grid-template-columns: 1fr; }
+    .patient-detail-grid { padding: 11px; }
+    .patient-detail-history-heading { flex-wrap: wrap; }
+}
+
+/* Responsive modal: keep labels and controls readable at narrow widths. */
+.patient-detail-header p, .patient-detail-profile p { overflow-wrap: anywhere; }
+.patient-detail-close:focus-visible, .patient-detail-dialog button:focus-visible,
+.patient-detail-clinical summary:focus-visible {
+    outline: 2px solid #2864dc;
+    outline-offset: 3px;
+}
+.patient-detail-status { white-space: normal; max-width: 100%; overflow-wrap: anywhere; }
+.patient-detail-profile > div:nth-child(2) { min-width: 0; }
+@media (max-width: 420px) {
+    .patient-detail-profile { gap: 10px; }
+    .patient-detail-profile > div:nth-child(2) { flex: 1; }
+    .patient-detail-refresh { flex: 1 0 100%; }
+    .patient-detail-grid:not(.patient-detail-history-grid) { grid-template-columns: minmax(0, 1fr); }
+    .patient-detail-counts strong { font-size: 19px; }
+    .patient-detail-counts span { overflow-wrap: anywhere; }
+}

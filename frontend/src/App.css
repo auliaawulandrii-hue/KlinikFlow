@@ -1562,3 +1562,36 @@ td {
 .form-group #patient-phone[aria-invalid="true"] {
     border-color: #dc2626;
 }
+
+/* Final UI spacing: only form cards with an existing form grid. */
+.content-card > form:has(.form-grid) {
+    padding: 0 24px 24px;
+}
+.content-card > form:has(.form-grid) .form-actions {
+    flex-wrap: wrap;
+}
+.content-card .card-header p {
+    line-height: 1.55;
+    color: #65758b;
+}
+.action-button {
+    min-width: 34px;
+    min-height: 34px;
+    border-radius: 7px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+.action-button:hover, .action-button:focus-visible {
+    background: #eef4ff;
+    color: #2457ad;
+}
+.action-button:focus-visible, .patient-action-menu button:focus-visible {
+    outline: 2px solid #2864dc;
+    outline-offset: 2px;
+}
+@media (max-width: 700px) {
+    .content-card > form:has(.form-grid) {
+        padding: 0 17px 20px;
+    }
+}

@@ -191,6 +191,12 @@ export const getPatientById = async(id) => {
     return response.data
 }
 
+// Detail dan riwayat satu pasien, tanpa memuat pasien lain.
+export const getPatientDetail = async(id) => {
+    const response = await api.get('/api/patients/' + id + '/detail')
+    return response.data
+}
+
 // Menambahkan pasien
 export const createPatient = async(patientData) => {
     const response = await api.post(

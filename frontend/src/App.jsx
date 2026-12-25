@@ -5,6 +5,7 @@ import OperationalModules from './OperationalModules'
 import AIEvaluator from './AIEvaluator'
 import AuditLogPage from './AuditLogPage'
 import RenderingComparison from './RenderingComparison'
+import { useDashboardStats } from './useDashboardStats'
 
 import {
   getCurrentUser,
@@ -309,6 +310,7 @@ function Dashboard({ user, onLogout }) {
   // Hak akses manajemen dokter
   const canViewDoctors = ['admin', 'doctor', 'staff'].includes(userRole)
   const canManageDoctors = userRole === 'admin'
+  const dashboardStats = useDashboardStats(activePage === 'Dashboard' && canViewPatients)
 
   const displayName =
     user?.full_name ||
@@ -323,6 +325,7 @@ function Dashboard({ user, onLogout }) {
   // ==================================================
 
   const fetchPatients = async () => {
+    dashboardStats.refresh()
     try {
       setLoadingPatients(true)
       setPatientError('')
@@ -1336,10 +1339,17 @@ function Dashboard({ user, onLogout }) {
 
         <div className="date-button">
           <CalendarDays size={17} />
-          {formatDate(new Date())}
+          {new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: 'long', year: 'numeric', timeZone: 'Asia/Makassar' }).format(dashboardStats.data ? new Date(dashboardStats.data.clinic_date + 'T00:00:00+08:00') : new Date())}
         </div>
 
       </section>
+
+      {dashboardStats.error && (
+        <div className="error-message" role="status">
+          Statistik dashboard gagal dimuat. {dashboardStats.error}{' '}
+          <button type="button" className="cancel-button" onClick={dashboardStats.refresh} disabled={dashboardStats.loading}>Coba lagi</button>
+        </div>
+      )}
 
       <section className="stats-grid">
 
@@ -1352,11 +1362,7 @@ function Dashboard({ user, onLogout }) {
 
           <p>Total Pasien</p>
 
-          <h3>
-            {loadingPatients
-              ? '...'
-              : patients.length.toLocaleString('id-ID')}
-          </h3>
+          <h3>{dashboardStats.value('total_patients')}</h3>
 
           <span className="stat-description">
             Berdasarkan data pasien backend
@@ -1371,10 +1377,10 @@ function Dashboard({ user, onLogout }) {
           </div>
 
           <p>Total Dokter</p>
-          <h3>Belum tersedia</h3>
+          <h3>{dashboardStats.value('total_doctors')}</h3>
 
           <span className="stat-description">
-            Menunggu integrasi data dokter
+            Dokter terdaftar dalam database
           </span>
         </div>
 
@@ -1386,10 +1392,10 @@ function Dashboard({ user, onLogout }) {
           </div>
 
           <p>Kunjungan Hari Ini</p>
-          <h3>Belum tersedia</h3>
+          <h3>{dashboardStats.value('visits_today')}</h3>
 
           <span className="stat-description">
-            Menunggu modul pendaftaran dan kunjungan
+            Pemeriksaan tercatat hari ini (WITA)
           </span>
         </div>
 
@@ -1401,10 +1407,10 @@ function Dashboard({ user, onLogout }) {
           </div>
 
           <p>Antrean Aktif</p>
-          <h3>Belum tersedia</h3>
+          <h3>{dashboardStats.value('active_queues')}</h3>
 
           <span className="stat-description">
-            Menunggu integrasi antrean digital
+            Antrean menunggu atau dipanggil
           </span>
         </div>
 

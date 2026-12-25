@@ -28,6 +28,7 @@ from backend.business_logic.exporters import (
 )
 
 from backend.presentation.routes import router
+from backend.presentation.dashboard_routes import router as dashboard_router
 
 from backend.presentation.handlers import (
     register_exception_handlers
@@ -85,6 +86,7 @@ app.add_middleware(
 )
 
 app.include_router(auth_router)
+app.include_router(dashboard_router)
 app.include_router(router)
 app.include_router(doctor_router)
 app.include_router(schedule_router)

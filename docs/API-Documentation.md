@@ -8,6 +8,7 @@ Otorisasi menggunakan Bearer JWT; route bertanda JWT memeriksa akun aktif serta 
 | POST | `/auth/register` | Register | Publik | 201 |
 | POST | `/auth/login` | Login | Publik | 200 |
 | GET | `/auth/me` | Get My Profile | JWT | 200 |
+| GET | `/api/dashboard/summary` | Ringkasan statistik klinik (agregat) | JWT: admin, staff, doctor | 200 |
 | GET | `/api/patients` | Get Patients | JWT | 200 |
 | POST | `/api/patients` | Create Patient | JWT | 201 |
 | GET | `/api/patients/{patient_id}` | Get Patient | JWT | 200 |
@@ -59,3 +60,10 @@ POST /api/ai-evaluator/evaluate: diagnosis, treatment, notes. Response mencakup 
 - Rendering Node.js: POST /session, GET /csr, GET /ssr, GET /api/queue-summary, dan sesi logout. Buka melalui menu CSR & SSR; token tidak ada dalam URL.
 
 Detail request, response, skema dan role dapat diperiksa pada kode route dan Swagger. Jangan masukkan data pasien asli atau token ke screenshot publik.
+
+
+## Ringkasan Dashboard
+
+`GET /api/dashboard/summary` membaca empat agregat dalam satu query SQLAlchemy, tanpa mengirim data identitas atau rekam medis. Respons: `total_patients`, `total_doctors`, `visits_today`, `active_queues` (integer nonnegatif) dan `clinic_date` (tanggal WITA). Total dokter adalah jumlah baris master dokter. Kunjungan hari ini dihitung dari `visit_time` dalam rentang hari WITA, bukan tanggal pendaftaran atau jadwal. Antrean aktif mencakup `waiting` dan `called`; `completed` tidak dihitung.
+
+Dashboard memuat data saat dibuka dan diperbarui ketika menerima event `/ws/queues` yang relevan, koneksi kembali terhubung, tab aktif, atau setiap 30 detik saat terlihat. Endpoint bersifat read-only dan dilindungi JWT. Tidak perlu migration baru.

@@ -167,6 +167,15 @@ export const logoutUser = () => {
 }
 
 // =====================================
+// DASHBOARD SUMMARY
+// =====================================
+
+export const getDashboardStats = async() => {
+    const response = await api.get('/api/dashboard/summary')
+    return response.data
+}
+
+// =====================================
 // PATIENT MANAGEMENT
 // =====================================
 

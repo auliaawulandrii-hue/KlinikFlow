@@ -32,6 +32,34 @@ from backend.presentation.auth_routes import (
     router as auth_router
 )
 
+from backend.presentation.doctor_routes import (
+    router as doctor_router
+)
+
+from backend.presentation.schedule_routes import (
+    router as schedule_router
+)
+
+from backend.presentation.registration_routes import (
+    router as registration_router
+)
+
+from backend.presentation.queue_routes import (
+    router as queue_router
+)
+
+from backend.presentation.visit_routes import (
+    router as visit_router
+)
+
+from backend.presentation.ai_evaluator_routes import (
+    router as ai_evaluator_router
+)
+
+from backend.presentation.queue_websocket import (
+    router as queue_websocket_router
+)
+
 app = FastAPI(
     title="KlinikFlow API",
     description="Sistem Manajemen Klinik Terintegrasi",
@@ -51,6 +79,13 @@ app.add_middleware(
 
 app.include_router(auth_router)
 app.include_router(router)
+app.include_router(doctor_router)
+app.include_router(schedule_router)
+app.include_router(registration_router)
+app.include_router(queue_router)
+app.include_router(visit_router)
+app.include_router(ai_evaluator_router)
+app.include_router(queue_websocket_router)
 
 register_exception_handlers(app)
 

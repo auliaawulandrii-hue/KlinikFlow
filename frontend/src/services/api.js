@@ -33,6 +33,96 @@ api.interceptors.request.use(
 )
 
 // =====================================
+// RETRY & FALLBACK MECHANISM
+// =====================================
+
+// Retry hanya untuk request yang aman diulang.
+// POST evaluasi AI diperbolehkan karena endpoint ini tidak membuat/mengubah data.
+const MAX_RETRIES = 3
+const RETRY_DELAY_MS = 500
+
+const wait = (duration) =>
+    new Promise((resolve) => setTimeout(resolve, duration))
+
+const canRetryRequest = (config) => {
+    const method = (config.method || 'get').toLowerCase()
+    const isReadRequest = ['get', 'head', 'options'].includes(method)
+    const isAIEvaluation =
+        method === 'post' &&
+        (config.url || '').includes('/api/ai-evaluator/evaluate')
+    const isLoginRequest =
+        method === 'post' &&
+        (config.url || '').includes('/auth/login')
+
+    return isReadRequest || isAIEvaluation || isLoginRequest
+}
+
+const isTemporaryFailure = (error) => {
+    // Gangguan jaringan: request tidak menerima response.
+    if (!error.response) return true
+
+    // Jangan retry untuk kesalahan validasi, autentikasi, atau hak akses.
+    return [408, 429, 500, 502, 503, 504].includes(error.response.status)
+}
+
+api.interceptors.response.use(
+    (response) => response,
+    async (error) => {
+        const config = error.config
+
+        if (!config || !canRetryRequest(config) || !isTemporaryFailure(error)) {
+            return Promise.reject(error)
+        }
+
+        config.__retryCount = config.__retryCount || 0
+
+        if (config.__retryCount >= MAX_RETRIES) {
+            return Promise.reject(error)
+        }
+
+        config.__retryCount += 1
+
+        // Exponential backoff: 500 ms, 1.000 ms, lalu 2.000 ms.
+        const delay = RETRY_DELAY_MS * (2 ** (config.__retryCount - 1))
+        await wait(delay)
+
+        return api(config)
+    }
+)
+
+// Pesan error yang lebih mudah dipahami oleh pengguna.
+export const getApiErrorMessage = (error) => {
+    if (!error.response) {
+        return 'Server tidak dapat dijangkau. Periksa koneksi dan pastikan backend KlinikFlow sedang berjalan.'
+    }
+
+    const status = error.response.status
+
+    if (status === 401) return 'Sesi login berakhir. Silakan login kembali.'
+    if (status === 403) return 'Anda tidak memiliki izin untuk melakukan tindakan ini.'
+    if (status === 422) return 'Data yang dikirim tidak valid. Periksa kembali isian Anda.'
+    if (status >= 500) return 'Server sedang mengalami gangguan. Silakan coba beberapa saat lagi.'
+
+    return error.response.data?.detail || 'Terjadi kesalahan saat menghubungi server.'
+}
+
+// Pesan error khusus untuk proses login.
+export const getLoginErrorMessage = (error) => {
+    if (!error.response) {
+        return 'Server KlinikFlow tidak dapat dihubungi. Pastikan backend sedang berjalan, lalu coba kembali.'
+    }
+
+    const status = error.response.status
+
+    if (status === 401) return 'Email atau password yang Anda masukkan salah.'
+    if (status === 403) return 'Akun ini tidak memiliki izin untuk masuk.'
+    if (status === 422) return 'Format email atau password tidak valid.'
+    if (status >= 500) return 'Server KlinikFlow sedang mengalami gangguan. Silakan coba beberapa saat lagi.'
+
+    return error.response.data?.detail || 'Login gagal. Silakan coba kembali.'
+}
+
+// =====================================
 // AUTHENTICATION
 // =====================================
 
@@ -146,6 +236,197 @@ export const exportReport = async(kind = 'status') => {
 
     return response.data
 }
+
+
+// =====================================
+// DOCTOR MANAGEMENT
+// =====================================
+
+export const getDoctors = async() => {
+    const response = await api.get('/api/doctors')
+    return response.data
+}
+
+export const getDoctorById = async(id) => {
+    const response = await api.get(`/api/doctors/${id}`)
+    return response.data
+}
+
+export const createDoctor = async(data) => {
+    const response = await api.post('/api/doctors', data)
+    return response.data
+}
+
+export const updateDoctor = async(id, data) => {
+    const response = await api.put(`/api/doctors/${id}`, data)
+    return response.data
+}
+
+export const deleteDoctor = async(id) => {
+    const response = await api.delete(`/api/doctors/${id}`)
+    return response.status
+}
+
+
+// =====================================
+// SCHEDULE MANAGEMENT
+// =====================================
+
+export const getSchedules = async() => {
+    const response = await api.get('/api/schedules')
+    return response.data
+}
+
+export const getScheduleById = async(id) => {
+    const response = await api.get(`/api/schedules/${id}`)
+    return response.data
+}
+
+export const getSchedulesByDoctor = async(doctorId) => {
+    const response = await api.get(`/api/schedules/doctor/${doctorId}`)
+    return response.data
+}
+
+export const createSchedule = async(data) => {
+    const response = await api.post('/api/schedules', data)
+    return response.data
+}
+
+export const updateSchedule = async(id, data) => {
+    const response = await api.put(`/api/schedules/${id}`, data)
+    return response.data
+}
+
+export const deleteSchedule = async(id) => {
+    const response = await api.delete(`/api/schedules/${id}`)
+    return response.status
+}
+
+
+// =====================================
+// REGISTRATION MANAGEMENT
+// =====================================
+
+export const getRegistrations = async() => {
+    const response = await api.get('/api/registrations')
+    return response.data
+}
+
+export const getRegistrationById = async(id) => {
+    const response = await api.get(`/api/registrations/${id}`)
+    return response.data
+}
+
+export const getRegistrationsByPatient = async(patientId) => {
+    const response = await api.get(`/api/registrations/patient/${patientId}`)
+    return response.data
+}
+
+export const getRegistrationsBySchedule = async(scheduleId) => {
+    const response = await api.get(`/api/registrations/schedule/${scheduleId}`)
+    return response.data
+}
+
+export const createRegistration = async(data) => {
+    const response = await api.post('/api/registrations', data)
+    return response.data
+}
+
+export const updateRegistration = async(id, data) => {
+    const response = await api.put(`/api/registrations/${id}`, data)
+    return response.data
+}
+
+export const deleteRegistration = async(id) => {
+    const response = await api.delete(`/api/registrations/${id}`)
+    return response.status
+}
+
+
+// =====================================
+// QUEUE MANAGEMENT
+// =====================================
+
+export const getQueues = async() => {
+    const response = await api.get('/api/queues')
+    return response.data
+}
+
+export const getQueueById = async(id) => {
+    const response = await api.get(`/api/queues/${id}`)
+    return response.data
+}
+
+export const getQueuesBySchedule = async(scheduleId) => {
+    const response = await api.get(`/api/queues/schedule/${scheduleId}`)
+    return response.data
+}
+
+export const createQueue = async(data) => {
+    const response = await api.post('/api/queues', data)
+    return response.data
+}
+
+export const updateQueueStatus = async(id, status) => {
+    const response = await api.patch(`/api/queues/${id}/status`, {
+        status
+    })
+    return response.data
+}
+
+
+// =====================================
+// VISIT MANAGEMENT
+// =====================================
+
+export const getVisits = async() => {
+    const response = await api.get('/api/visits')
+    return response.data
+}
+
+export const getVisitById = async(id) => {
+    const response = await api.get(`/api/visits/${id}`)
+    return response.data
+}
+
+export const getVisitByRegistration = async(registrationId) => {
+    const response = await api.get(`/api/visits/registration/${registrationId}`)
+    return response.data
+}
+
+export const createVisit = async(data) => {
+    const response = await api.post('/api/visits', data)
+    return response.data
+}
+
+export const updateVisit = async(id, data) => {
+    const response = await api.patch(`/api/visits/${id}`, data)
+    return response.data
+}
+
+// =====================================
+// AI EVALUATOR
+// =====================================
+
+export const evaluateVisitDocumentation = async(data) => {
+    const response = await api.post('/api/ai-evaluator/evaluate', data)
+    return response.data
+}
+
+
+// =====================================
+// QUEUE WEBSOCKET
+// =====================================
+
+export const getQueueWebSocketUrl = () => {
+    const token = localStorage.getItem('access_token')
+    const baseUrl = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
+    const url = new URL('/ws/queues', baseUrl)
+    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+    if (token) url.searchParams.set('token', token)
+    return url.toString()
+}
+
 
 // =====================================
 // DEFAULT EXPORT

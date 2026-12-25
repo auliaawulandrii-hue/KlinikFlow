@@ -17,6 +17,15 @@ config = context.config
 
 target_metadata = Base.metadata
 
+from backend.models import (
+    Patient,
+    User,
+    Doctor,
+    Schedule,
+    Registration,
+    Queue,
+    Visit
+)
 
 def run_migrations_offline():
 

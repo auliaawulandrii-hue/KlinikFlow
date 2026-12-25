@@ -1,7 +1,7 @@
 
 import { useState } from 'react'
 import { HeartPulse, Mail, Lock, Eye, EyeOff, ArrowRight } from 'lucide-react'
-import { loginUser } from './services/api'
+import { loginUser, getLoginErrorMessage } from './services/api'
 import './Login.css'
 
 function Login({ onLogin }) {
@@ -20,10 +20,7 @@ function Login({ onLogin }) {
       await loginUser(email, password)
       await onLogin()
     } catch (err) {
-      setError(
-        err.response?.data?.detail ||
-        'Login gagal. Periksa email dan password.'
-      )
+      setError(getLoginErrorMessage(err))
     } finally {
       setLoading(false)
     }

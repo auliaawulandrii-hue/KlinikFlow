@@ -17,7 +17,7 @@ from backend.business_logic.service import PatientService
 from backend.business_logic.exceptions import InvalidPatientError, PatientNotFoundError
 from backend.presentation.auth_dependencies import get_current_user
 
-PAYLOAD = {"name": "Pasien Uji", "birth_date": "2000-01-01", "phone": "081234567890", "address": "Alamat Uji"}
+PAYLOAD = {"name": "Pasien Uji", "birth_date": "2000-01-01", "phone": "0812345678901", "address": "Alamat Uji"}
 
 
 @pytest.fixture
@@ -106,3 +106,74 @@ def test_duplicate_account_and_password_is_hashed(client, test_db):
         user = session.get(User, response.json()["id"])
         assert user.hashed_password != payload["password"]
         assert verify_password(payload["password"], user.hashed_password)
+
+
+@pytest.mark.parametrize("phone", [
+    "08123456789",        # 11 digits
+    "08123456789012",     # 14 digits
+    "0912345678901",      # wrong prefix
+    "+6281234567890",     # international prefix
+    "08123456789a1",      # letters
+    "08 1234567890",      # spaces
+    "0812345678901\n",   # trailing newline
+    812345678901,
+    "",
+])
+def test_strict_phone_validation_on_create_and_update(client, phone):
+    valid = client.post("/api/patients", json=PAYLOAD)
+    assert valid.status_code == 201
+    identifier = valid.json()["id"]
+    for response in (
+        client.post("/api/patients", json={**PAYLOAD, "phone": phone}),
+        client.put(f"/api/patients/{identifier}", json={**PAYLOAD, "phone": phone}),
+    ):
+        assert response.status_code == 422
+        assert any(
+            error["loc"][-1] == "phone" and "13 digit" in error["msg"] and "08" in error["msg"]
+            for error in response.json()["detail"]
+        )
+    assert client.get(f"/api/patients/{identifier}").json()["phone"] == PAYLOAD["phone"]
+    assert len(client.get("/api/patients").json()) == 1
+
+
+@pytest.mark.parametrize("phone", ["081234567890", "0812345678901"])
+def test_phone_accepts_both_12_and_13_digits(client, phone):
+    created = client.post("/api/patients", json={**PAYLOAD, "phone": phone})
+    assert created.status_code == 201
+    identifier = created.json()["id"]
+    assert created.json()["phone"] == phone
+    updated = client.put(f"/api/patients/{identifier}", json={**PAYLOAD, "phone": phone})
+    assert updated.status_code == 200
+    assert updated.json()["phone"] == phone
+
+
+def test_legacy_phone_readable_but_update_requires_valid_phone(client, test_db):
+    with test_db() as session:
+        # An older record can legitimately contain a previously accepted phone.
+        existing = PatientRepository(session).create({
+            **PAYLOAD, "birth_date": date(2000, 1, 1), "phone": "08123456789",
+        })
+        identifier = existing.id
+    assert client.get("/api/patients").status_code == 200
+    assert client.get(f"/api/patients/{identifier}").json()["phone"] == "08123456789"
+    assert client.put(f"/api/patients/{identifier}", json={**PAYLOAD, "phone": "08123456789"}).status_code == 422
+    corrected = client.put(f"/api/patients/{identifier}", json=PAYLOAD)
+    assert corrected.status_code == 200
+    assert corrected.json()["id"] == identifier
+    assert corrected.json()["phone"] == PAYLOAD["phone"]
+
+
+def test_direct_business_service_rejects_invalid_phone(test_db):
+    with test_db() as session:
+        service = PatientService(PatientRepository(session))
+        with pytest.raises(InvalidPatientError, match="13 digit"):
+            service.create_patient({**PAYLOAD, "birth_date": date(2000, 1, 1), "phone": "08123456789"})
+        assert service.get_all_patients() == []
+
+
+def test_deleting_patient_does_not_renumber_permanent_ids(client):
+    created = [client.post("/api/patients", json=PAYLOAD) for _ in range(3)]
+    assert all(response.status_code == 201 for response in created)
+    ids = [response.json()["id"] for response in created]
+    assert client.delete(f"/api/patients/{ids[1]}").status_code == 204
+    assert [row["id"] for row in client.get("/api/patients").json()] == [ids[0], ids[2]]

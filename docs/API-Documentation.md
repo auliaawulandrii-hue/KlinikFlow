@@ -67,3 +67,7 @@ Detail request, response, skema dan role dapat diperiksa pada kode route dan Swa
 `GET /api/dashboard/summary` membaca empat agregat dalam satu query SQLAlchemy, tanpa mengirim data identitas atau rekam medis. Respons: `total_patients`, `total_doctors`, `visits_today`, `active_queues` (integer nonnegatif) dan `clinic_date` (tanggal WITA). Total dokter adalah jumlah baris master dokter. Kunjungan hari ini dihitung dari `visit_time` dalam rentang hari WITA, bukan tanggal pendaftaran atau jadwal. Antrean aktif mencakup `waiting` dan `called`; `completed` tidak dihitung.
 
 Dashboard memuat data saat dibuka dan diperbarui ketika menerima event `/ws/queues` yang relevan, koneksi kembali terhubung, tab aktif, atau setiap 30 detik saat terlihat. Endpoint bersifat read-only dan dilindungi JWT. Tidak perlu migration baru.
+
+## Validasi telepon pasien
+
+POST /api/patients dan PUT /api/patients/{patient_id} mengharuskan phone berupa string 12 atau 13 digit angka ASCII dan diawali 08 (contoh 081234567890 atau 0812345678901). Input yang tidak sesuai menghasilkan HTTP 422. GET tetap dapat mengembalikan nomor lama tanpa mengubah data. Nomor urut PT-xxx di daftar pasien merupakan nomor tampilan; ID permanen database tetap digunakan untuk seluruh endpoint dan relasi.

@@ -1,5 +1,7 @@
 from datetime import date
 
+from backend.core.patient_phone import PATIENT_PHONE_ERROR, is_valid_patient_phone
+
 from backend.business_logic.exceptions import (
     InvalidPatientError,
     PatientNotFoundError
@@ -29,6 +31,9 @@ class PatientService:
                 "Tanggal lahir tidak boleh "
                 "melebihi tanggal hari ini"
             )
+
+        if not is_valid_patient_phone(clean_data.get("phone")):
+            raise InvalidPatientError(PATIENT_PHONE_ERROR)
 
         return clean_data
 

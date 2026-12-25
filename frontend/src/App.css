@@ -1548,3 +1548,17 @@ td {
         margin: 0 17px 16px;
     }
 }
+/* Validasi nomor telepon pasien */
+.patient-phone-error {
+    display: block;
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+.patient-phone-error {
+    color: #b91c1c;
+}
+
+.form-group #patient-phone[aria-invalid="true"] {
+    border-color: #dc2626;
+}

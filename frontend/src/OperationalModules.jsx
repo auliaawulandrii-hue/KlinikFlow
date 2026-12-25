@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   getDoctors, getPatients, getSchedules, createSchedule, updateSchedule, deleteSchedule,
   getRegistrations, createRegistration, updateRegistration,
@@ -6,6 +6,8 @@ import {
   getVisits, createVisit, updateVisit, getQueueWebSocketUrl,
 } from './services/api'
 import { Plus, RefreshCw } from 'lucide-react'
+import RealtimeMonitoring from './RealtimeMonitoring'
+import { useRealtimeMonitoring } from './useRealtimeMonitoring'
 
 const arrayData = (v) => Array.isArray(v) ? v : Array.isArray(v?.data) ? v.data : []
 const messageOf = (e, fallback) => {
@@ -15,6 +17,8 @@ const messageOf = (e, fallback) => {
 const today = () => new Date().toISOString().slice(0, 10)
 const timeOf = (v) => String(v || '').slice(0, 5)
 const dateOf = (v) => v ? new Date(v).toLocaleDateString('id-ID') : '-'
+const realtimePages = new Set(['Antrean Digital', 'Monitoring Real-Time', 'Riwayat Kunjungan'])
+const realtimeEvents = new Set(['queue_created', 'queue_status_updated', 'visit_created', 'visit_updated'])
 
 export default function OperationalModules({ page, user }) {
   const role = String(user?.role || '').toLowerCase()
@@ -22,6 +26,8 @@ export default function OperationalModules({ page, user }) {
   const isStaff = role === 'staff'
   const isDoctor = role === 'doctor'
   const canManage = isAdmin || isStaff
+  const isRealtimePage = realtimePages.has(page)
+  const monitoringState = useRealtimeMonitoring(isRealtimePage)
   const [doctors, setDoctors] = useState([])
   const [patients, setPatients] = useState([])
   const [schedules, setSchedules] = useState([])
@@ -40,67 +46,137 @@ export default function OperationalModules({ page, user }) {
   const [queueRegistration, setQueueRegistration] = useState('')
   const [visitForm, setVisitForm] = useState({ registration_id:'', diagnosis:'', treatment:'', notes:'' })
 
-  const load = async () => {
+  const loadSequence = useRef(0)
+  const load = useCallback(async () => {
+    const sequence = ++loadSequence.current
     setLoading(true); setError('')
     try {
       const [d,p,s,r,q,v] = await Promise.all([
         getDoctors(), getPatients(), getSchedules(), getRegistrations(), getQueues(), getVisits()
       ])
+      if (sequence !== loadSequence.current) return
       setDoctors(arrayData(d)); setPatients(arrayData(p)); setSchedules(arrayData(s))
       setRegistrations(arrayData(r)); setQueues(arrayData(q)); setVisits(arrayData(v))
-    } catch (e) { setError(messageOf(e, 'Gagal memuat data modul.')) }
-    finally { setLoading(false) }
-  }
-  useEffect(() => { load() }, [page])
+    } catch (e) {
+      if (sequence === loadSequence.current) setError(messageOf(e, 'Gagal memuat data modul.'))
+    } finally {
+      if (sequence === loadSequence.current) setLoading(false)
+    }
+  }, [])
+  useEffect(() => {
+    load()
+    return () => { loadSequence.current++ }
+  }, [page, load])
 
   useEffect(() => {
-    if (page !== 'Monitoring Real-Time') return
+    if (!isRealtimePage) return
 
     let socket
     let reconnectTimer
+    let handshakeTimer
     let stopped = false
+    let retryDelay = 1000
+
+    const scheduleReconnect = () => {
+      if (stopped) return
+      reconnectTimer = setTimeout(connect, retryDelay)
+      retryDelay = Math.min(retryDelay * 2, 15000)
+    }
 
     const connect = () => {
-      console.log('WEBSOCKET CONNECT DIPANGGIL')
       if (stopped) return
       const token = localStorage.getItem('access_token')
       if (!token) {
-        setSocketStatus('disconnected')
+        setSocketStatus('unauthorized')
+        setSocketDetail('Silakan login kembali.')
         return
       }
 
-      socket = new WebSocket(getQueueWebSocketUrl())
       setSocketStatus('connecting')
-
-      socket.onopen = () => {
-        setSocketStatus('connected')
-        setSocketDetail('')
+      setSocketDetail('')
+      try {
+        socket = new WebSocket(getQueueWebSocketUrl())
+      } catch {
+        setSocketStatus('disconnected')
+        setSocketDetail('Alamat WebSocket tidak valid.')
+        scheduleReconnect()
+        return
       }
-      socket.onmessage = (event) => {
+
+      const connection = socket
+      const active = () => !stopped && socket === connection
+      handshakeTimer = setTimeout(() => {
+        if (active()) connection.close()
+      }, 15000)
+
+      connection.onopen = () => {
+        if (!active()) return
+        connection.send(JSON.stringify({ type: 'auth', token }))
+      }
+      connection.onmessage = (event) => {
+        if (!active()) return
         try {
           const message = JSON.parse(event.data)
-          if (message.event === 'queue_created' || message.event === 'queue_status_updated') {
+          if (message.event === 'connected') {
+            clearTimeout(handshakeTimer)
+            retryDelay = 1000
+            setSocketStatus('connected')
+            setSocketDetail('')
+            load()
+          } else if (realtimeEvents.has(message.event)) {
             load()
           }
         } catch {
-          // Abaikan pesan yang formatnya tidak dikenali.
+          // Abaikan pesan dengan format yang tidak dikenali.
         }
       }
-      socket.onerror = () => setSocketStatus('disconnected')
-      socket.onclose = (event) => {
+      connection.onerror = () => {
+        if (active()) setSocketStatus('disconnected')
+      }
+      connection.onclose = (event) => {
+        if (!active()) return
+        clearTimeout(handshakeTimer)
+        if (event.code === 1008) {
+          setSocketStatus('unauthorized')
+          setSocketDetail('Sesi tidak valid atau sudah berakhir. Silakan login kembali.')
+          return
+        }
         setSocketStatus('disconnected')
-        setSocketDetail(`Kode ${event.code}: ${event.reason || 'Koneksi ditutup oleh server'}`)
-        if (!stopped) reconnectTimer = setTimeout(connect, 3000)
+        setSocketDetail('Mencoba menyambungkan kembali.')
+        scheduleReconnect()
       }
     }
 
-    connect()
+    // Hindari handshake ganda pada React StrictMode saat development.
+    reconnectTimer = setTimeout(connect, 0)
     return () => {
       stopped = true
       clearTimeout(reconnectTimer)
-      if (socket) socket.close()
+      clearTimeout(handshakeTimer)
+      if (socket) {
+        socket.onopen = socket.onmessage = socket.onerror = socket.onclose = null
+        socket.close()
+      }
     }
-  }, [page])
+  }, [isRealtimePage, load])
+
+  const availableQueueRegistrations = registrations.filter(r => !queues.some(q => q.registration_id === r.id))
+  const availableVisitRegistrations = registrations.filter(r =>
+    queues.some(q => q.registration_id === r.id && q.status === 'called') && !visits.some(v => v.registration_id === r.id)
+  )
+  const queueSelectionValid = availableQueueRegistrations.some(r => String(r.id) === String(queueRegistration))
+  const visitSelectionValid = availableVisitRegistrations.some(r => String(r.id) === String(visitForm.registration_id))
+
+  const selectVisitRegistration = (id) => {
+    const changingPatient = visitForm.registration_id && id !== visitForm.registration_id
+    const hasDraft = visitForm.diagnosis || visitForm.treatment || visitForm.notes
+    if (changingPatient && hasDraft) {
+      if (!window.confirm('Ganti pasien? Catatan pemeriksaan yang belum disimpan akan dikosongkan.')) return
+      setVisitForm({ registration_id: id, diagnosis: '', treatment: '', notes: '' })
+    } else {
+      setVisitForm(current => ({ ...current, registration_id: id }))
+    }
+  }
 
   const submitSchedule = async (e) => {
     e.preventDefault()
@@ -128,7 +204,9 @@ export default function OperationalModules({ page, user }) {
     finally { setSaving(false) }
   }
   const submitQueue = async (e) => {
-    e.preventDefault(); setSaving(true); setError('')
+    e.preventDefault()
+    if (!queueSelectionValid) { setError('Pendaftaran ini sudah tidak tersedia untuk antrean.'); return }
+    setSaving(true); setError('')
     try { await createQueue({ registration_id:Number(queueRegistration) }); setQueueRegistration(''); await load() }
     catch (e) { setError(messageOf(e, 'Gagal membuat antrean.')) }
     finally { setSaving(false) }
@@ -137,8 +215,28 @@ export default function OperationalModules({ page, user }) {
     try { await updateQueueStatus(id, status); await load() }
     catch (e) { setError(messageOf(e, 'Gagal mengubah status antrean.')) }
   }
+  const hasExamination = (queue) => visits.some(v => v.registration_id === queue.registration_id)
+  const queueActions = (queue) => {
+    if (!canManage) return '-'
+    const examined = hasExamination(queue)
+    if (queue.status === 'waiting') {
+      return <button className="primary-button" onClick={() => changeQueue(queue.id, 'called')}>Panggil</button>
+    }
+    if (queue.status === 'called') return <>
+      <button className="cancel-button" disabled={examined} onClick={() => changeQueue(queue.id, 'waiting')}>Kembalikan</button>{' '}
+      <button className="primary-button" disabled={!examined} title={!examined ? 'Dokter harus menyimpan pemeriksaan terlebih dahulu' : 'Selesaikan antrean'} onClick={() => changeQueue(queue.id, 'completed')}>Selesai</button>
+    </>
+    if (queue.status === 'completed' && !examined) {
+      return <button className="cancel-button" onClick={() => {
+        if (window.confirm('Antrean ini selesai tanpa pemeriksaan. Buka kembali agar dokter dapat mencatat pemeriksaan?')) changeQueue(queue.id, 'called')
+      }}>Buka Kembali</button>
+    }
+    return '-'
+  }
   const submitVisit = async (e) => {
-    e.preventDefault(); setSaving(true); setError('')
+    e.preventDefault()
+    if (!visitSelectionValid) { setError('Pasien ini sudah tidak tersedia untuk pemeriksaan. Pilih pasien yang dipanggil.'); return }
+    setSaving(true); setError('')
     try {
       await createVisit({ ...visitForm, registration_id:Number(visitForm.registration_id), notes:visitForm.notes.trim() || null })
       setVisitForm({ registration_id:'', diagnosis:'', treatment:'', notes:'' }); await load()
@@ -166,6 +264,10 @@ export default function OperationalModules({ page, user }) {
   const field = (label, child) => <div className="form-group"><label>{label}</label>{child}</div>
   const table = (headers, rows, empty) => <div className="table-wrapper"><table><thead><tr>{headers.map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{loading ? <tr><td colSpan={headers.length}>Memuat data...</td></tr> : rows.length ? rows : <tr><td colSpan={headers.length}>{empty}</td></tr>}</tbody></table></div>
   const errorBox = error && <p className="error-message">{error}</p>
+  const connectionStatus = <p className="connection-status" role="status">
+    Koneksi WebSocket: <strong>{socketStatus === 'connected' ? 'Terhubung' : socketStatus === 'connecting' ? 'Menghubungkan...' : socketStatus === 'unauthorized' ? 'Autentikasi diperlukan' : 'Terputus - mencoba menyambungkan kembali'}</strong>
+    {socketDetail && <span> ({socketDetail})</span>}
+  </p>
 
   if (page === 'Jadwal Praktik') return <>
     <section className="welcome-section"><div><span className="welcome-label">SCHEDULE MANAGEMENT</span><h2>Jadwal Praktik</h2><p>Atur tanggal, jam pelayanan, dokter, dan kuota praktik.</p></div></section>
@@ -197,23 +299,21 @@ export default function OperationalModules({ page, user }) {
 
   if (page === 'Antrean Digital' || page === 'Monitoring Real-Time') return <>
     <section className="welcome-section"><div><span className="welcome-label">QUEUE MONITORING</span><h2>{page === 'Antrean Digital' ? 'Antrean Digital' : 'Monitoring Antrean'}</h2><p>Kelola nomor antrean dan status pelayanan pasien.</p>
-      {page === 'Monitoring Real-Time' && <p className="connection-status">
-        Koneksi WebSocket: <strong>{socketStatus === 'connected' ? 'Terhubung' : socketStatus === 'connecting' ? 'Menghubungkan...' : 'Terputus — mencoba menyambungkan kembali'}</strong>
-        {socketDetail && <span> ({socketDetail})</span>}
-      </p>}
+      {connectionStatus}
     </div></section>{errorBox}
-    {canManage && card('Buat Nomor Antrean','Pilih pendaftaran yang belum memiliki antrean.',<form onSubmit={submitQueue}><div className="form-grid">{field('Pendaftaran',<select required value={queueRegistration} onChange={e=>setQueueRegistration(e.target.value)}><option value="">Pilih pendaftaran</option>{registrations.filter(r=>!queues.some(q=>q.registration_id===r.id)).map(r=><option key={r.id} value={r.id}>#{r.id} — {patientName(r.patient_id)}</option>)}</select>)}</div><div className="form-actions"><button className="primary-button" disabled={saving || !queueRegistration}>{saving?'Membuat...':'Buat Antrean'}</button></div></form>)}
-    {card('Daftar Antrean','Perubahan status diperbarui melalui API.',table(['NO. ANTREAN','PASIEN','JADWAL','STATUS','WAKTU DIPANGGIL','AKSI'],queues.map(q=>{const r=registrations.find(x=>x.id===q.registration_id);return <tr key={q.id}><td><strong>{String(q.queue_number).padStart(3,'0')}</strong></td><td>{r?patientName(r.patient_id):registrationName(q.registration_id)}</td><td>{r?scheduleName(r.schedule_id):'-'}</td><td>{q.status}</td><td>{q.called_at?new Date(q.called_at).toLocaleString('id-ID'):'-'}</td><td>{q.status==='waiting' && !isDoctor ? <button className="primary-button" onClick={()=>changeQueue(q.id,'called')}>Panggil</button> : q.status==='called' && !isDoctor ? <><button className="cancel-button" onClick={()=>changeQueue(q.id,'waiting')}>Kembalikan</button> <button className="primary-button" onClick={()=>changeQueue(q.id,'completed')}>Selesai</button></> : '—'}</td></tr>}),'Belum ada antrean.'))}
+    {page === 'Monitoring Real-Time' && <RealtimeMonitoring state={monitoringState}/>}
+    {canManage && card('Buat Nomor Antrean','Pilih pendaftaran yang belum memiliki antrean.',<form onSubmit={submitQueue}><div className="form-grid">{field('Pendaftaran',<select required value={queueSelectionValid ? queueRegistration : ''} onChange={e=>setQueueRegistration(e.target.value)}><option value="">Pilih pendaftaran</option>{availableQueueRegistrations.map(r=><option key={r.id} value={r.id}>#{r.id} — {patientName(r.patient_id)}</option>)}</select>)}</div><div className="form-actions"><button className="primary-button" disabled={saving || !queueSelectionValid}>{saving?'Membuat...':'Buat Antrean'}</button></div></form>)}
+    {card('Daftar Antrean','Perubahan antrean diperbarui secara real-time.',table(['NO. ANTREAN','PASIEN','JADWAL','STATUS','PEMERIKSAAN','WAKTU DIPANGGIL','AKSI'],queues.map(q=>{const r=registrations.find(x=>x.id===q.registration_id);return <tr key={q.id}><td><strong>{String(q.queue_number).padStart(3,'0')}</strong></td><td>{r?patientName(r.patient_id):registrationName(q.registration_id)}</td><td>{r?scheduleName(r.schedule_id):'-'}</td><td>{q.status}</td><td>{hasExamination(q) ? 'Tercatat' : 'Belum diperiksa'}</td><td>{q.called_at?new Date(q.called_at).toLocaleString('id-ID'):'-'}</td><td>{queueActions(q)}</td></tr>}),'Belum ada antrean.'))}
   </>
 
   if (page === 'Riwayat Kunjungan') return <>
-    <section className="welcome-section"><div><span className="welcome-label">VISIT HISTORY</span><h2>Riwayat Kunjungan</h2><p>Catat hasil pemeriksaan pasien dan lihat riwayat kunjungan.</p></div></section>{errorBox}
+    <section className="welcome-section"><div><span className="welcome-label">VISIT HISTORY</span><h2>Riwayat Kunjungan</h2><p>Catat hasil pemeriksaan pasien dan lihat riwayat kunjungan.</p>{connectionStatus}</div></section>{errorBox}
     {isDoctor && card('Catat Pemeriksaan','Hanya pendaftaran dengan antrean berstatus dipanggil yang dapat diperiksa.',<form onSubmit={submitVisit}><div className="form-grid">
-      {field('Pendaftaran',<select required value={visitForm.registration_id} onChange={e=>setVisitForm({...visitForm,registration_id:e.target.value})}><option value="">Pilih pasien yang dipanggil</option>{registrations.filter(r=>queues.some(q=>q.registration_id===r.id && q.status==='called') && !visits.some(v=>v.registration_id===r.id)).map(r=><option key={r.id} value={r.id}>#{r.id} — {patientName(r.patient_id)}</option>)}</select>)}
+      {field('Pendaftaran',<select required value={visitSelectionValid ? visitForm.registration_id : ''} onChange={e=>selectVisitRegistration(e.target.value)}><option value="">Pilih pasien yang dipanggil</option>{availableVisitRegistrations.map(r=><option key={r.id} value={r.id}>#{r.id} — {patientName(r.patient_id)}</option>)}</select>)}
       {field('Diagnosis',<textarea required minLength="3" value={visitForm.diagnosis} onChange={e=>setVisitForm({...visitForm,diagnosis:e.target.value})}/>)}
       {field('Tindakan / Pengobatan',<textarea required minLength="3" value={visitForm.treatment} onChange={e=>setVisitForm({...visitForm,treatment:e.target.value})}/>)}
       {field('Catatan Tambahan',<textarea value={visitForm.notes} onChange={e=>setVisitForm({...visitForm,notes:e.target.value})}/>)}
-    </div><div className="form-actions"><button className="primary-button" disabled={saving}>{saving?'Menyimpan...':'Simpan Pemeriksaan'}</button></div></form>)}
+    </div>{visitForm.registration_id && !visitSelectionValid && <p className="error-message">Pasien yang dipilih sudah tidak tersedia. Pilih pasien yang dipanggil sebelum menyimpan pemeriksaan.</p>}<div className="form-actions"><button className="primary-button" disabled={saving || !visitSelectionValid}>{saving?'Menyimpan...':'Simpan Pemeriksaan'}</button></div></form>)}
     {card('Riwayat Pemeriksaan','Data kunjungan yang tersimpan.',table(['ID','PENDAFTARAN','DIAGNOSIS','TINDAKAN','CATATAN','WAKTU'],visits.map(v=><tr key={v.id}><td>{v.id}</td><td>{registrationName(v.registration_id)}</td><td>{v.diagnosis}</td><td>{v.treatment}</td><td>{v.notes || '-'}</td><td>{new Date(v.visit_time).toLocaleString('id-ID')}</td></tr>),'Belum ada riwayat kunjungan.'))}
   </>
   return null

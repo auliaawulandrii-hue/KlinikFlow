@@ -6,3 +6,5 @@ from backend.models.schedule import Schedule
 from backend.models.registration import Registration
 from backend.models.queue import Queue
 from backend.models.visit import Visit
+
+from backend.models.audit_log import AuditLog

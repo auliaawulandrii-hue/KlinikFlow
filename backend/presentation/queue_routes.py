@@ -1,6 +1,7 @@
 
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from backend.database.connection import get_db
 
@@ -12,6 +13,7 @@ from backend.schemas.queue import (
 
 from backend.data_access.queue_repository import QueueRepository
 from backend.data_access.registration_repository import RegistrationRepository
+from backend.data_access.visit_repository import VisitRepository
 
 from backend.business_logic.queue_service import QueueService
 
@@ -33,7 +35,8 @@ def get_queue_service(
 
     return QueueService(
         queue_repository,
-        registration_repository
+        registration_repository,
+        VisitRepository(db)
     )
 
 
@@ -50,7 +53,7 @@ async def create_queue(
         require_roles("admin", "staff")
     )
 ):
-    queue = service.create_queue(data.model_dump())
+    queue = await run_in_threadpool(service.create_queue, data.model_dump())
     await queue_manager.broadcast({
         "event": "queue_created",
         "queue_id": queue.id
@@ -115,7 +118,7 @@ async def update_queue_status(
         require_roles("admin", "doctor", "staff")
     )
 ):
-    queue = service.update_queue_status(queue_id, data.status)
+    queue = await run_in_threadpool(service.update_queue_status, queue_id, data.status)
     await queue_manager.broadcast({
         "event": "queue_status_updated",
         "queue_id": queue.id,

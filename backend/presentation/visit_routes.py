@@ -1,6 +1,7 @@
 
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
 
 from backend.database.connection import get_db
 
@@ -17,6 +18,7 @@ from backend.data_access.queue_repository import QueueRepository
 from backend.business_logic.visit_service import VisitService
 
 from backend.presentation.auth_dependencies import require_roles
+from backend.presentation.queue_websocket import queue_manager
 
 
 router = APIRouter(
@@ -45,16 +47,16 @@ def get_visit_service(
     status_code=201,
     response_model=VisitResponse
 )
-def create_visit(
+async def create_visit(
     data: VisitCreate,
     service: VisitService = Depends(get_visit_service),
     current_user=Depends(
         require_roles("doctor")
     )
 ):
-    return service.create_visit(
-        data.model_dump()
-    )
+    visit = await run_in_threadpool(service.create_visit, data.model_dump())
+    await queue_manager.broadcast({"event": "visit_created", "visit_id": visit.id})
+    return visit
 
 
 # GET ALL VISITS
@@ -106,7 +108,7 @@ def get_visit_by_registration(
     "/{visit_id}",
     response_model=VisitResponse
 )
-def update_visit(
+async def update_visit(
     visit_id: int,
     data: VisitUpdate,
     service: VisitService = Depends(get_visit_service),
@@ -117,9 +119,8 @@ def update_visit(
     update_data = data.model_dump(exclude_unset=True)
 
     if not update_data:
-        return service.get_visit(visit_id)
+        return await run_in_threadpool(service.get_visit, visit_id)
 
-    return service.update_visit(
-        visit_id,
-        update_data
-    )
+    visit = await run_in_threadpool(service.update_visit, visit_id, update_data)
+    await queue_manager.broadcast({"event": "visit_updated", "visit_id": visit.id})
+    return visit

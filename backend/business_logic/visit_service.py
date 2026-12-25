@@ -27,7 +27,7 @@ class VisitService:
             )
 
         queue = self.queue_repository.get_by_registration(
-            data["registration_id"]
+            data["registration_id"], for_update=True
         )
 
         if queue is None:

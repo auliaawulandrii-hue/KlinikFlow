@@ -8,3 +8,19 @@ build/
 .pytest_cache/
 logs/
 *.py[cod]
+
+# Local environment variants (keep public template only)
+.env.*
+!.env.example
+
+# Generated report and local assessment evidence (can contain clinical context)
+clinic-report.csv
+docs/Materi9-*.png
+docs/materi1/*.png
+docs/materi10/*.png
+docs/materi10-simulasi/*.png
+docs/materi10/Lighthouse-*.html
+docs/materi10/Lighthouse-*.json
+docs/materi10-simulasi/Lighthouse-*.html
+docs/materi10-simulasi/Lighthouse-*.json
+docs/materi10-simulasi/queue-summary.json

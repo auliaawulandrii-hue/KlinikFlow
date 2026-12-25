@@ -9,10 +9,12 @@ class QueueService:
     def __init__(
         self,
         repository,
-        registration_repository
+        registration_repository,
+        visit_repository
     ):
         self.repository = repository
         self.registration_repository = registration_repository
+        self.visit_repository = visit_repository
 
     def create_queue(self, data):
 
@@ -69,12 +71,16 @@ class QueueService:
 
     def update_queue_status(self, queue_id, new_status):
 
-        queue = self.get_queue(queue_id)
+        # Kunci antrean saat memvalidasi status agar pemeriksaan dan status konsisten.
+        queue = self.repository.get_by_id(queue_id, for_update=True)
+        if queue is None:
+            raise HTTPException(status_code=404, detail="Data antrean tidak ditemukan")
 
         allowed_transitions = {
             "waiting": ["called"],
             "called": ["waiting", "completed"],
-            "completed": []
+            # Pemulihan hanya untuk antrean lama yang selesai tanpa pemeriksaan.
+            "completed": ["called"]
         }
 
         if new_status not in allowed_transitions[queue.status]:
@@ -84,6 +90,26 @@ class QueueService:
                     f"Status tidak dapat diubah dari "
                     f"{queue.status} menjadi {new_status}"
                 )
+            )
+
+        has_visit = self.visit_repository.get_by_registration(queue.registration_id) is not None
+
+        if new_status == "completed" and not has_visit:
+            raise HTTPException(
+                status_code=409,
+                detail="Antrean belum dapat diselesaikan. Dokter harus menyimpan hasil pemeriksaan terlebih dahulu."
+            )
+
+        if queue.status == "completed" and has_visit:
+            raise HTTPException(
+                status_code=409,
+                detail="Antrean yang pemeriksaannya sudah tercatat tidak dapat dibuka kembali."
+            )
+
+        if new_status == "waiting" and has_visit:
+            raise HTTPException(
+                status_code=409,
+                detail="Pasien sudah diperiksa. Selesaikan antrean, bukan kembalikan ke status menunggu."
             )
 
         called_at = queue.called_at

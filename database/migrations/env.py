@@ -24,7 +24,8 @@ from backend.models import (
     Schedule,
     Registration,
     Queue,
-    Visit
+    Visit,
+    AuditLog
 )
 
 def run_migrations_offline():

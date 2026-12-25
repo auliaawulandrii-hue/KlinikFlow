@@ -3,6 +3,8 @@ import { useEffect, useMemo, useState } from 'react'
 import Login from './Login'
 import OperationalModules from './OperationalModules'
 import AIEvaluator from './AIEvaluator'
+import AuditLogPage from './AuditLogPage'
+import RenderingComparison from './RenderingComparison'
 
 import {
   getCurrentUser,
@@ -11,7 +13,6 @@ import {
   createPatient,
   updatePatient,
   deletePatient,
-  getAuditLogs,
   getReport,
   exportReport,
 
@@ -83,6 +84,7 @@ const navigationGroups = [
       { label: 'AI Evaluator', icon: BrainCircuit, status: 'ready' },
       { label: 'Audit Log', icon: ClipboardList, status: 'ready' },
       { label: 'Laporan', icon: FileText, status: 'ready' },
+      { label: 'CSR & SSR', icon: LayoutDashboard, status: 'ready' },
     ],
   },
 ]
@@ -218,8 +220,6 @@ function Dashboard({ user, onLogout }) {
   // -----------------------------------------------
 
   const [patients, setPatients] = useState([])
-  const [auditLogs, setAuditLogs] = useState([])
-  const [auditSummary, setAuditSummary] = useState(null)
   const [report, setReport] = useState(null)
 
   // DOCTOR DATA STATE
@@ -245,7 +245,6 @@ function Dashboard({ user, onLogout }) {
   // -----------------------------------------------
 
   const [loadingPatients, setLoadingPatients] = useState(true)
-  const [loadingAudit, setLoadingAudit] = useState(false)
   const [loadingReport, setLoadingReport] = useState(false)
 
   const [savingPatient, setSavingPatient] = useState(false)
@@ -338,34 +337,6 @@ function Dashboard({ user, onLogout }) {
       )
     } finally {
       setLoadingPatients(false)
-    }
-  }
-
-  // ==================================================
-  // FETCH AUDIT LOGS
-  // ==================================================
-
-  const fetchAuditLogs = async () => {
-    try {
-      setLoadingAudit(true)
-      setPageError('')
-
-      const response = await getAuditLogs()
-
-      if (Array.isArray(response)) {
-        setAuditLogs(response)
-        setAuditSummary(null)
-      } else {
-        setAuditLogs(getArrayData(response))
-        setAuditSummary(response)
-      }
-
-    } catch (error) {
-      setPageError(
-        getErrorMessage(error, 'Gagal mengambil audit log.')
-      )
-    } finally {
-      setLoadingAudit(false)
     }
   }
 
@@ -510,10 +481,6 @@ function Dashboard({ user, onLogout }) {
   }, [userRole])
 
   useEffect(() => {
-    if (activePage === 'Audit Log') {
-      fetchAuditLogs()
-    }
-
     if (activePage === 'Laporan') {
       fetchReport(reportKind)
     }
@@ -1492,115 +1459,6 @@ function Dashboard({ user, onLogout }) {
   // AUDIT LOG PAGE
   // ==================================================
 
-  const renderAuditPage = () => (
-    <>
-
-      <section className="welcome-section">
-        <div>
-          <span className="welcome-label">SYSTEM MONITORING</span>
-          <h2>Audit Log</h2>
-
-          <p>
-            Riwayat aktivitas dan request sistem KlinikFlow.
-          </p>
-        </div>
-
-        <button
-          className="cancel-button"
-          type="button"
-          onClick={fetchAuditLogs}
-          disabled={loadingAudit}
-        >
-          <RefreshCw size={16} />
-          Refresh
-        </button>
-      </section>
-
-      {pageError && (
-        <p className="error-message">{pageError}</p>
-      )}
-
-      {auditSummary && !Array.isArray(auditSummary) && (
-        <section className="content-card">
-          <div className="card-header">
-            <div>
-              <h3>Ringkasan Audit</h3>
-              <p>Ringkasan aktivitas dari backend.</p>
-            </div>
-          </div>
-
-          <pre className="report-json">
-            {JSON.stringify(auditSummary, null, 2)}
-          </pre>
-        </section>
-      )}
-
-      <section className="content-card">
-
-        <div className="card-header">
-          <div>
-            <h3>Riwayat Request</h3>
-            <p>Detail aktivitas yang tersedia dari backend.</p>
-          </div>
-        </div>
-
-        {loadingAudit ? (
-          <p>Memuat audit log...</p>
-        ) : auditLogs.length > 0 ? (
-
-          <div className="table-wrapper">
-
-            <table>
-              <thead>
-                <tr>
-                  <th>NO.</th>
-                  <th>METHOD</th>
-                  <th>ENDPOINT</th>
-                  <th>STATUS</th>
-                  <th>DETAIL</th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {auditLogs.map((log, index) => (
-                  <tr key={log.id || index}>
-                    <td>{index + 1}</td>
-
-                    <td>
-                      {log.method || log.action || log.event || '-'}
-                    </td>
-
-                    <td>
-                      {log.path || log.endpoint || '-'}
-                    </td>
-
-                    <td>
-                      {log.status_code || log.status || '-'}
-                    </td>
-
-                    <td>
-                      {log.detail || log.message || '-'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-
-          </div>
-
-        ) : (
-          <p>
-            Belum ada daftar log yang dapat ditampilkan.
-            Periksa struktur respons endpoint /audit-logs.
-          </p>
-        )}
-
-      </section>
-
-    </>
-  )
-
-  // ==================================================
   // REPORT PAGE
   // ==================================================
 
@@ -1786,7 +1644,7 @@ function Dashboard({ user, onLogout }) {
         return renderPatientsPage()
 
       case 'Audit Log':
-        return renderAuditPage()
+        return <AuditLogPage user={user} />
 
       case 'Laporan':
         return renderReportPage()
@@ -1806,6 +1664,9 @@ function Dashboard({ user, onLogout }) {
 
       case 'AI Evaluator':
         return <AIEvaluator user={user} />
+
+      case 'CSR & SSR':
+        return <RenderingComparison />
 
       default:
         return renderDashboard()

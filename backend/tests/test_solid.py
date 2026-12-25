@@ -70,3 +70,22 @@ def test_csv_exporter():
     )
 
     assert "total_requests,4" in result
+
+
+def test_ocp_extension_without_modifying_report_service():
+    from backend.business_logic.interfaces import IReportGenerator
+
+    class UniqueEndpointReport(IReportGenerator):
+        def generate(self, logs):
+            return {"total_requests": len(logs), "unique_endpoints": len({row.endpoint for row in logs})}
+
+    # Existing caller unchanged: new implementation can be injected.
+    assert ReportService(UniqueEndpointReport()).generate_report(logs) == {"total_requests": 4, "unique_endpoints": 4}
+
+
+def test_isp_independent_interfaces():
+    from backend.business_logic.interfaces import IDataExporter, IReportGenerator
+    assert IReportGenerator.__abstractmethods__ == {"generate"}
+    assert IDataExporter.__abstractmethods__ == {"export"}
+    assert not hasattr(StatusReport(), "export")
+    assert not hasattr(CSVExporter(), "generate")

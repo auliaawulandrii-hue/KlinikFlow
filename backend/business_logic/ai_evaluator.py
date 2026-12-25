@@ -1,5 +1,7 @@
 from abc import ABC, abstractmethod
 
+from backend.schemas.ai_evaluator import AIEvaluationResponse
+
 
 class IAIEvaluator(ABC):
     """Kontrak evaluator agar implementasi mock dapat diganti layanan AI."""
@@ -53,7 +55,12 @@ class MockAIEvaluator(IAIEvaluator):
         else:
             status = "Perlu dilengkapi"
 
-        return {
+        # Nilai kelengkapan isian, bukan kesamaan semantik atau penilaian klinis.
+        grade = "A" if score >= 90 else "B" if score >= 60 else "C" if score >= 40 else "D"
+        result = {
+            "grade": grade,
+            "similarity_score": score / 100,
+            "notes": "Skor menunjukkan kesesuaian terhadap kriteria kelengkapan administratif.",
             "score": score,
             "status": status,
             "checks": checks,
@@ -68,3 +75,13 @@ class MockAIEvaluator(IAIEvaluator):
             ),
             "evaluator": "MockAIEvaluator"
         }
+        return AIEvaluationResponse.model_validate(result).model_dump()
+
+
+class LocalFallbackEvaluator(IAIEvaluator):
+    """Local scoring without any external provider; same scoring as the existing mock."""
+
+    def evaluate(self, data: dict) -> dict:
+        output = MockAIEvaluator().evaluate(data)
+        output.update(evaluator="LocalFallbackEvaluator", source="fallback", fallback_used=True)
+        return AIEvaluationResponse.model_validate(output).model_dump()

@@ -1,4 +1,4 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Depends, HTTPException, Query, Request
 from typing import Literal
 from fastapi.responses import Response
 from fastapi.middleware.cors import CORSMiddleware
@@ -7,6 +7,11 @@ from backend.audit_log.middleware import (
     audit_middleware,
     log_tracker
 )
+
+from backend.audit_log.service import AuditService, AuditStorageUnavailable
+from backend.data_access.audit_log_repository import AuditLogRepository
+from backend.database.connection import SessionLocal
+from backend.presentation.auth_dependencies import require_roles
 
 from backend.business_logic.report_service import (
     ReportService
@@ -66,6 +71,8 @@ app = FastAPI(
     version="0.1.0"
 )
 
+app.state.audit_service = AuditService(AuditLogRepository(SessionLocal), log_tracker)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -109,8 +116,23 @@ def health_check():
 
 
 @app.get("/audit-logs")
-def get_audit_logs():
-    return log_tracker.get_summary()
+def get_audit_logs(
+    request: Request,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    current_user=Depends(require_roles("admin")),
+):
+    try:
+        return request.app.state.audit_service.summary(limit=limit, offset=offset)
+    except AuditStorageUnavailable:
+        raise HTTPException(status_code=503, detail="Riwayat audit database belum tersedia.")
+
+
+def persistent_report_entries(request: Request):
+    try:
+        return request.app.state.audit_service.report_entries()
+    except AuditStorageUnavailable:
+        raise HTTPException(status_code=503, detail="Data laporan audit belum tersedia.")
 
 report_generators = {
     "status": StatusReport(),
@@ -121,35 +143,39 @@ report_generators = {
 
 @app.get("/reports")
 def get_report(
+    request: Request,
     kind: Literal[
         "status",
         "errors",
         "success"
-    ] = "status"
+    ] = "status",
+    current_user=Depends(require_roles("admin", "staff", "doctor")),
 ):
     generator = report_generators[kind]
 
     service = ReportService(generator)
 
     return service.generate_report(
-        log_tracker.history.copy()
+        persistent_report_entries(request)
     )
 
 
 @app.get("/reports/export")
 def export_report(
+    request: Request,
     kind: Literal[
         "status",
         "errors",
         "success"
-    ] = "status"
+    ] = "status",
+    current_user=Depends(require_roles("admin", "staff", "doctor")),
 ):
     generator = report_generators[kind]
 
     service = ReportService(generator)
 
     report = service.generate_report(
-        log_tracker.history.copy()
+        persistent_report_entries(request)
     )
 
     exporter = CSVExporter()

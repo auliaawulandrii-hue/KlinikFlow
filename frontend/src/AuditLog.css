@@ -1,0 +1,17 @@
+.audit-page .audit-store{display:flex;flex-direction:column;gap:3px;padding:15px 18px;border:1px solid #c9e4d5;border-radius:12px;margin:0 0 18px;background:#eef9f3;color:#245c44;font-size:14px}
+.audit-page .audit-store-warn{background:#fff7e6;border-color:#eed5a5;color:#81571d}
+.audit-page .audit-warning-text{color:#8b4b12}
+.audit-page .audit-access{display:flex;gap:14px;align-items:flex-start;color:#364b67}
+.audit-page .audit-access p{margin-top:5px;line-height:1.5}
+.audit-page .audit-status{display:inline-flex;align-items:center;justify-content:center;min-width:44px;padding:4px 9px;border-radius:7px;font-size:12px;font-weight:700;white-space:nowrap}
+.audit-page .audit-success{color:#187347;background:#e4f7eb}
+.audit-page .audit-warning{color:#986014;background:#fff1d5}
+.audit-page .audit-error{color:#b52b2b;background:#fce6e4}
+.audit-page .audit-neutral{color:#405a78;background:#eaf0f7}
+.audit-page .audit-endpoints{display:flex;gap:5px;flex-wrap:wrap;max-width:680px}
+.audit-page .audit-endpoints code{display:inline-block;font-size:12px;padding:4px 7px;border:1px solid #dfe6ef;border-radius:6px;color:#34465f;background:#f5f7fa;overflow-wrap:anywhere}
+.audit-page .audit-time{white-space:nowrap}
+.audit-page .audit-path{font-family:ui-monospace,Consolas,monospace;font-size:12px;min-width:140px;overflow-wrap:anywhere}
+.audit-page .audit-pagination{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:16px;color:#567086;font-size:13px}
+.audit-page .audit-pagination>div{display:flex;gap:8px}
+.audit-page .audit-pagination button:disabled{opacity:.45;cursor:not-allowed}

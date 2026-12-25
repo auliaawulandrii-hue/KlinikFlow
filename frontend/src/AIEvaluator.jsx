@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { getVisits, evaluateVisitDocumentation, getApiErrorMessage } from './services/api'
+import { getVisits, evaluateVisitDocumentation, getApiErrorMessage, isInvalidEvaluationOutput } from './services/api'
 import { RefreshCw, Sparkles, ShieldCheck } from 'lucide-react'
 
 const asArray = (value) => Array.isArray(value) ? value : []
@@ -44,6 +44,9 @@ const evaluateLocally = ({ diagnosis = '', treatment = '', notes = '' }) => {
 
   return {
     score,
+    grade: score >= 90 ? 'A' : score >= 60 ? 'B' : score >= 40 ? 'C' : 'D',
+    similarity_score: score / 100,
+    notes: 'Skor menunjukkan kesesuaian terhadap kriteria kelengkapan administratif.',
     status: score >= 90 ? 'Lengkap' : score >= 50 ? 'Cukup' : 'Perlu dilengkapi',
     checks,
     summary: score >= 90
@@ -56,6 +59,7 @@ const evaluateLocally = ({ diagnosis = '', treatment = '', notes = '' }) => {
 }
 
 const canUseFallback = (error) => {
+  if (isInvalidEvaluationOutput(error)) return false
   if (!error.response) return true
   return error.response.status >= 500 || [408, 429].includes(error.response.status)
 }
@@ -198,7 +202,7 @@ export default function AIEvaluator({ user }) {
 
       {result?.source === 'fallback' && (
         <p style={{ marginTop: 16, padding: '12px 16px', borderRadius: 8, background: '#fff8e8', border: '1px solid #f2dfb5', color: '#805b16', fontSize: 12 }}>
-          Server evaluasi sedang tidak tersedia. Hasil ini dihitung menggunakan fallback lokal dengan aturan penilaian yang sama.
+          Layanan evaluasi utama sedang tidak tersedia. Hasil ini dihitung menggunakan fallback lokal dengan aturan penilaian yang sama.
         </p>
       )}
 
@@ -219,6 +223,13 @@ export default function AIEvaluator({ user }) {
               <strong style={{ fontSize: 34, color: '#2864dc' }}>{result.score}</strong>
               <span style={{ fontSize: 12, color: '#8994a7' }}>/ 100 poin</span>
             </div>
+
+            {result.grade && (
+              <p style={{ fontSize: 12, marginBottom: 15 }}>
+                <b>Grade: {result.grade}</b> · Skor kesesuaian kelengkapan: {Number(result.similarity_score).toFixed(2)}
+                {Number.isInteger(result.attempts) && <> · Percobaan layanan: {result.attempts}</>}
+              </p>
+            )}
 
             <div style={{ display: 'grid', gap: 10 }}>
               {result.checks?.map((check) => (

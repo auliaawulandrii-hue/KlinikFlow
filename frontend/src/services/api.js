@@ -6,7 +6,7 @@ import axios from 'axios'
 
 const api = axios.create({
     baseURL: import.meta.env.VITE_API_URL ||
-        'http://127.0.0.1:8000',
+        'http://127.0.0.1:8001',
 
     headers: {
         'Content-Type': 'application/json',
@@ -57,7 +57,11 @@ const canRetryRequest = (config) => {
     return isReadRequest || isAIEvaluation || isLoginRequest
 }
 
+export const isInvalidEvaluationOutput = (error) =>
+    error.response?.data?.detail?.code === 'invalid_evaluation_output'
+
 const isTemporaryFailure = (error) => {
+    if (isInvalidEvaluationOutput(error)) return false
     // Gangguan jaringan: request tidak menerima response.
     if (!error.response) return true
 
@@ -92,6 +96,7 @@ api.interceptors.response.use(
 
 // Pesan error yang lebih mudah dipahami oleh pengguna.
 export const getApiErrorMessage = (error) => {
+    if (isInvalidEvaluationOutput(error)) return 'Format hasil evaluasi tidak valid.'
     if (!error.response) {
         return 'Server tidak dapat dijangkau. Periksa koneksi dan pastikan backend KlinikFlow sedang berjalan.'
     }
@@ -210,8 +215,8 @@ export const deletePatient = async(id) => {
 // AUDIT LOG
 // =====================================
 
-export const getAuditLogs = async() => {
-    const response = await api.get('/audit-logs')
+export const getAuditLogs = async(params = {}) => {
+    const response = await api.get('/audit-logs', { params })
     return response.data
 }
 
@@ -419,11 +424,8 @@ export const evaluateVisitDocumentation = async(data) => {
 // =====================================
 
 export const getQueueWebSocketUrl = () => {
-    const token = localStorage.getItem('access_token')
-    const baseUrl = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000'
-    const url = new URL('/ws/queues', baseUrl)
+    const url = new URL('/ws/queues', api.defaults.baseURL)
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
-    if (token) url.searchParams.set('token', token)
     return url.toString()
 }
 

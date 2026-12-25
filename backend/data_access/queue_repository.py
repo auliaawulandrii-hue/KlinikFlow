@@ -34,13 +34,18 @@ class QueueRepository:
             self.db.scalars(statement).all()
         )
 
-    def get_by_id(self, queue_id):
+    def get_by_id(self, queue_id, *, for_update=False):
+        if for_update:
+            statement = select(Queue).where(Queue.id == queue_id).with_for_update()
+            return self.db.scalar(statement)
         return self.db.get(Queue, queue_id)
 
-    def get_by_registration(self, registration_id):
+    def get_by_registration(self, registration_id, *, for_update=False):
         statement = select(Queue).where(
             Queue.registration_id == registration_id
         )
+        if for_update:
+            statement = statement.with_for_update()
 
         return self.db.scalar(statement)
 

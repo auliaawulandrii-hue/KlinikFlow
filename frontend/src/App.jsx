@@ -740,7 +740,7 @@ function Dashboard({ user, onLogout }) {
               Refresh
             </button>
 
-            {canCreatePatients && (
+            {!limit && canCreatePatients && (
               <button
                 className="primary-button"
                 type="button"

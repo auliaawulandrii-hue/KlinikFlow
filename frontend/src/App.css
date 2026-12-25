@@ -1324,3 +1324,227 @@ td {
         min-width: 760px;
     }
 }
+
+/* ========================================
+   CONSISTENT MAIN-MENU PAGE LAYOUT
+   Shared spacing for Dashboard and all primary modules.
+======================================== */
+.dashboard-content {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 24px;
+    width: 100%;
+    min-width: 0;
+}
+
+.dashboard-content > * {
+    width: 100%;
+    min-width: 0;
+    margin-top: 0;
+    margin-bottom: 0;
+}
+
+.dashboard-content .welcome-section {
+    min-height: 76px;
+    margin: 0;
+    padding: 0;
+}
+
+.dashboard-content .content-card {
+    width: 100%;
+    min-width: 0;
+}
+
+.dashboard-content .module-placeholder {
+    min-height: 300px;
+    padding: 28px;
+    border-radius: 12px;
+}
+
+.dashboard-content .stats-grid {
+    width: 100%;
+    margin: 0;
+}
+
+.dashboard-content .table-wrapper {
+    width: 100%;
+    max-width: 100%;
+}
+
+@media (max-width: 700px) {
+    .dashboard-content {
+        gap: 18px;
+        padding: 22px 15px;
+    }
+
+    .dashboard-content .module-placeholder {
+        min-height: 260px;
+        padding: 20px;
+    }
+}
+
+/* ===== PERBAIKAN TATA LETAK ===== */
+
+/* Heading atas diturunkan */
+.topbar {
+    height: 100px;
+    padding-top: 12px;
+}
+
+/* Jarak footer */
+.dashboard-footer {
+    width: 100%;
+    max-width: 1500px;
+    margin: 24px auto 0;
+    padding: 0 38px 32px;
+}
+
+/* Kartu Laporan dan Pengaturan */
+.content-card:has(#report-kind),
+.content-card:has(input[readonly]),
+.content-card.report-result {
+    padding: 24px;
+}
+
+.content-card:has(#report-kind) .card-header,
+.content-card:has(input[readonly]) .card-header,
+.content-card.report-result .card-header {
+    padding: 0 0 20px;
+}
+
+/* Filter laporan */
+#report-kind {
+    width: 100%;
+    max-width: 360px;
+    height: 44px;
+    padding: 0 12px;
+    border: 1px solid #e1e7f0;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #25344c;
+    font-size: 12px;
+}
+
+#report-kind:focus {
+    outline: none;
+    border-color: #2864dc;
+    box-shadow: 0 0 0 3px rgba(40, 100, 220, 0.10);
+}
+
+.content-card:has(#report-kind) .form-actions {
+    margin-top: 20px;
+    flex-wrap: wrap;
+}
+
+/* Hasil laporan */
+.report-result .report-json {
+    margin: 0;
+}
+
+.report-result > p {
+    margin: 0;
+}
+
+/* Tombol sejajar dengan ikonnya */
+.content-card:has(#report-kind) .form-actions button,
+.content-card:has(input[readonly]) .form-actions button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+}
+
+/* Tombol keluar */
+.content-card:has(input[readonly]) .form-actions {
+    margin-top: 24px;
+    padding-top: 20px;
+    border-top: 1px solid #edf0f5;
+}
+
+@media (max-width: 1100px) {
+    .dashboard-footer {
+        padding: 0 25px 28px;
+    }
+}
+
+@media (max-width: 700px) {
+    .topbar {
+        height: 88px;
+    }
+
+    .dashboard-footer {
+        padding: 0 15px 24px;
+    }
+
+    .content-card:has(#report-kind),
+    .content-card:has(input[readonly]),
+    .content-card.report-result {
+        padding: 18px;
+    }
+}
+
+/* ===== FOOTER TETAP DI BAWAH ===== */
+
+.main-content {
+    display: flex;
+    flex-direction: column;
+    min-height: 100vh;
+}
+
+.main-content .topbar {
+    flex-shrink: 0;
+}
+
+.main-content .dashboard-content {
+    margin: 0 auto;
+}
+
+.main-content .dashboard-footer {
+    margin-top: auto;
+    padding-top: 24px;
+}
+
+/* ===== PERBAIKAN DATA PASIEN ===== */
+
+/* Kolom pencarian sejajar dengan judul kartu */
+.content-card .patient-search {
+    height: 44px;
+    margin: 0 24px 20px;
+}
+
+.patient-search svg {
+    flex-shrink: 0;
+}
+
+.patient-search input {
+    height: 100%;
+    padding: 0;
+    font-size: 12px;
+}
+
+.patient-search:focus-within {
+    border-color: #2864dc;
+    box-shadow: 0 0 0 3px rgba(40, 100, 220, 0.10);
+}
+
+/* Tombol sejajar dengan judul */
+.content-card .card-header .form-actions {
+    margin-top: 0;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+}
+
+.content-card .card-header .form-actions button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    height: 40px;
+}
+
+@media (max-width: 700px) {
+    .content-card .patient-search {
+        margin: 0 17px 16px;
+    }
+}

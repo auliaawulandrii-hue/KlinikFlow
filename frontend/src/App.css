@@ -1548,3 +1548,87 @@ td {
         margin: 0 17px 16px;
     }
 }
+
+/* ===== PENYERAGAMAN SEMUA HALAMAN ===== */
+
+/* Jarak dalam kartu */
+.dashboard-content .content-card {
+    padding: 24px;
+}
+
+.dashboard-content .content-card .card-header {
+    padding: 0 0 20px;
+    margin: 0;
+    gap: 16px;
+}
+
+.dashboard-content .content-card .patient-search {
+    margin: 0 0 20px;
+}
+
+/* Jarak antarkartu */
+.dashboard-content > div:has(> .content-card) {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+}
+
+/* Font seragam */
+.dashboard-content,
+.dashboard-content :is(button, input, select, textarea) {
+    font-family: 'Inter', sans-serif;
+}
+
+.dashboard-content .content-card p {
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+.dashboard-content .content-card code {
+    font-size: 11px;
+}
+
+/* Dropdown, input, dan kotak teks */
+.dashboard-content :is(select, textarea, input:not([type="checkbox"], [type="radio"], [type="search"])) {
+    width: 100%;
+    padding: 0 14px;
+    border: 1px solid #e1e7f0;
+    border-radius: 8px;
+    background-color: #ffffff;
+    color: #25344c;
+    font-size: 12px;
+    outline: none;
+}
+
+.dashboard-content :is(select, input:not([type="checkbox"], [type="radio"], [type="search"])) {
+    height: 44px;
+}
+
+.dashboard-content textarea {
+    min-height: 96px;
+    padding: 12px 14px;
+    resize: vertical;
+}
+
+.dashboard-content :is(select, textarea, input):focus {
+    border-color: #2864dc;
+    box-shadow: 0 0 0 3px rgba(40, 100, 220, 0.10);
+}
+
+.dashboard-content .patient-search input:focus {
+    box-shadow: none;
+}
+
+/* Tombol sejajar dengan ikonnya */
+.dashboard-content :is(.primary-button, .cancel-button) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+}
+
+@media (max-width: 700px) {
+    .dashboard-content .content-card {
+        padding: 18px;
+    }
+}

@@ -48,7 +48,7 @@ function page(mode, content, authenticated = true) {
   const name = isCSR ? 'Client-Side Rendering' : 'Server-Side Rendering';
   return `<!doctype html>
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>KlinikFlow | ${mode.toUpperCase()}</title><meta name="description" content="Perbandingan rendering statistik antrean KlinikFlow"><link rel="stylesheet" href="/assets/styles.css"></head>
-<body><header><div class="wrap"><a class="brand" href="/csr"><span class="brand-mark" aria-hidden="true">+</span>KlinikFlow</a><nav aria-label="Metode rendering"><a href="/csr"${isCSR?' aria-current="page"':''}>CSR</a><a href="/ssr"${isCSR?'':' aria-current="page"'}>SSR</a></nav></div></header>
+<body><header><div class="wrap"><a class="brand" href="/csr"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" width="100%" height="100%" display="block"><path d="M12 6v12M6 12h12" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></span>KlinikFlow</a><nav aria-label="Metode rendering"><a href="/csr"${isCSR?' aria-current="page"':''}>CSR</a><a href="/ssr"${isCSR?'':' aria-current="page"'}>SSR</a></nav></div></header>
 <main class="wrap"><p class="mode">${name} (${mode.toUpperCase()})</p><h1>Ringkasan antrean klinik</h1><p class="intro">Pantau antrean menunggu, dipanggil, dan selesai dalam satu tampilan.</p>
 <aside class="notice"><strong>Data asli PostgreSQL.</strong> Ringkasan seluruh antrean yang tersimpan (semua jadwal), tanpa identitas pasien. Data diperbarui setiap pemuatan halaman.</aside>
 <div id="summary" aria-live="polite" aria-busy="${isCSR && authenticated}">${content}</div>

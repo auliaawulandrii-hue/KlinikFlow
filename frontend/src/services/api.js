@@ -167,6 +167,15 @@ export const logoutUser = () => {
 }
 
 // =====================================
+// DASHBOARD SUMMARY
+// =====================================
+
+export const getDashboardStats = async() => {
+    const response = await api.get('/api/dashboard/summary')
+    return response.data
+}
+
+// =====================================
 // PATIENT MANAGEMENT
 // =====================================
 
@@ -179,6 +188,12 @@ export const getPatients = async() => {
 // Mengambil detail pasien
 export const getPatientById = async(id) => {
     const response = await api.get(`/api/patients/${id}`)
+    return response.data
+}
+
+// Detail dan riwayat satu pasien, tanpa memuat pasien lain.
+export const getPatientDetail = async(id) => {
+    const response = await api.get('/api/patients/' + id + '/detail')
     return response.data
 }
 

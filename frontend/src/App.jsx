@@ -2,9 +2,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import Login from './Login'
 import OperationalModules from './OperationalModules'
+import PatientDetail from './PatientDetail'
 import AIEvaluator from './AIEvaluator'
 import AuditLogPage from './AuditLogPage'
 import RenderingComparison from './RenderingComparison'
+import { useDashboardStats } from './useDashboardStats'
 
 import {
   getCurrentUser,
@@ -97,6 +99,10 @@ const settingsNavigation = {
 // ==================================================
 // HELPER FUNCTIONS
 // ==================================================
+
+const PATIENT_PHONE_ERROR = 'Nomor telepon harus 12 atau 13 digit angka dan diawali 08.'
+const isValidPatientPhone = (value) => typeof value === 'string' && (value.length === 12 || value.length === 13) && /^08[0-9]{10,11}$/.test(value)
+const formatPatientNumber = (number) => `PT-${String(number).padStart(3, '0')}`
 
 const formatDate = (value) => {
   if (!value) return '-'
@@ -255,6 +261,7 @@ function Dashboard({ user, onLogout }) {
   // -----------------------------------------------
 
   const [patientError, setPatientError] = useState('')
+  const [patientPhoneError, setPatientPhoneError] = useState(false)
   const [pageError, setPageError] = useState('')
 
   // -----------------------------------------------
@@ -263,6 +270,7 @@ function Dashboard({ user, onLogout }) {
 
   const [showAddPatient, setShowAddPatient] = useState(false)
   const [editingPatient, setEditingPatient] = useState(null)
+  const [selectedPatientDetail, setSelectedPatientDetail] = useState(null)
   const [activeActionPatientId, setActiveActionPatientId] = useState(null)
 
   const [searchPatient, setSearchPatient] = useState('')
@@ -309,6 +317,7 @@ function Dashboard({ user, onLogout }) {
   // Hak akses manajemen dokter
   const canViewDoctors = ['admin', 'doctor', 'staff'].includes(userRole)
   const canManageDoctors = userRole === 'admin'
+  const dashboardStats = useDashboardStats(activePage === 'Dashboard' && canViewPatients)
 
   const displayName =
     user?.full_name ||
@@ -323,6 +332,7 @@ function Dashboard({ user, onLogout }) {
   // ==================================================
 
   const fetchPatients = async () => {
+    dashboardStats.refresh()
     try {
       setLoadingPatients(true)
       setPatientError('')
@@ -502,6 +512,11 @@ function Dashboard({ user, onLogout }) {
       return
     }
 
+    if (!isValidPatientPhone(newPatient.phone)) {
+      setPatientPhoneError(true)
+      return
+    }
+
     try {
       setSavingPatient(true)
       setPatientError('')
@@ -530,6 +545,10 @@ function Dashboard({ user, onLogout }) {
     event.preventDefault()
 
     if (!canEditPatients || !editingPatient) return
+    if (!isValidPatientPhone(editingPatient.phone)) {
+      setPatientPhoneError(true)
+      return
+    }
 
     try {
       setSavingPatient(true)
@@ -634,6 +653,8 @@ function Dashboard({ user, onLogout }) {
 
     setShowAddPatient(false)
     setEditingPatient(null)
+    setPatientPhoneError(false)
+    setSelectedPatientDetail(null)
     setActiveActionPatientId(null)
 
     setShowAddDoctor(false)
@@ -649,6 +670,9 @@ function Dashboard({ user, onLogout }) {
   // SEARCH PATIENT
   // ==================================================
 
+  // Nomor urut hanya untuk tampilan; ID database tetap dipakai untuk semua aksi.
+  const patientNumberById = useMemo(() => new Map(patients.map((patient, index) => [patient.id, formatPatientNumber(index + 1)])), [patients])
+
   const filteredPatients = useMemo(() => {
     const keyword = searchPatient.toLowerCase().trim()
 
@@ -659,10 +683,11 @@ function Dashboard({ user, onLogout }) {
         String(patient.name || '').toLowerCase().includes(keyword) ||
         String(patient.phone || '').toLowerCase().includes(keyword) ||
         String(patient.address || '').toLowerCase().includes(keyword) ||
-        String(patient.id || '').includes(keyword)
+        String(patient.id || '').includes(keyword) ||
+        (patientNumberById.get(patient.id) || '').toLowerCase().includes(keyword)
       )
     })
-  }, [patients, searchPatient])
+  }, [patients, searchPatient, patientNumberById])
 
   // ==================================================
   // PATIENT FORM
@@ -674,6 +699,7 @@ function Dashboard({ user, onLogout }) {
     if (!isEditing && !canCreatePatients) return null
 
     const patient = isEditing ? editingPatient : newPatient
+    const phoneInvalid = patientPhoneError && !isValidPatientPhone(patient.phone)
 
     const setPatient = isEditing
       ? setEditingPatient
@@ -747,17 +773,32 @@ function Dashboard({ user, onLogout }) {
               <input
                 id="patient-phone"
                 type="tel"
+                inputMode="numeric"
+                autoComplete="tel-national"
                 value={patient.phone}
-                onChange={(event) =>
+                onChange={(event) => {
+                  setPatientPhoneError(false)
                   setPatient({
                     ...patient,
                     phone: event.target.value,
                   })
-                }
+                }}
+                onInvalid={(event) => {
+                  event.preventDefault()
+                  setPatientPhoneError(true)
+                }}
                 placeholder="Contoh: 081234567890"
-                pattern="\+?[0-9]{8,15}"
+                pattern="08[0-9]{10,11}"
+                minLength={12}
+                aria-describedby={phoneInvalid ? 'patient-phone-hint' : undefined}
+                aria-invalid={phoneInvalid}
                 required
               />
+              {phoneInvalid && (
+                <small id="patient-phone-hint" className="patient-phone-error" role="alert">
+                  {PATIENT_PHONE_ERROR}
+                </small>
+              )}
             </div>
 
             <div className="form-group">
@@ -802,6 +843,7 @@ function Dashboard({ user, onLogout }) {
               onClick={() => {
                 setShowAddPatient(false)
                 setEditingPatient(null)
+                setPatientPhoneError(false)
               }}
               disabled={savingPatient}
             >
@@ -858,6 +900,7 @@ function Dashboard({ user, onLogout }) {
                 type="button"
                 onClick={() => {
                   setEditingPatient(null)
+                  setPatientPhoneError(false)
                   setShowAddPatient(true)
                 }}
               >
@@ -893,7 +936,7 @@ function Dashboard({ user, onLogout }) {
 
             <thead>
               <tr>
-                <th>ID PASIEN</th>
+                <th title="Nomor urut daftar, bukan ID permanen database">NO. URUT PASIEN</th>
                 <th>NAMA PASIEN</th>
                 <th>TANGGAL LAHIR</th>
                 <th>TELEPON</th>
@@ -922,8 +965,8 @@ function Dashboard({ user, onLogout }) {
 
                   <tr key={patient.id}>
 
-                    <td className="patient-id">
-                      PT-{String(patient.id).padStart(3, '0')}
+                    <td className="patient-id" title={`ID permanen database: ${patient.id}`}>
+                      {patientNumberById.get(patient.id)}
                     </td>
 
                     <td>
@@ -942,7 +985,7 @@ function Dashboard({ user, onLogout }) {
 
                     <td>
 
-                      {(canEditPatients || canDeletePatients) ? (
+                      {canViewPatients ? (
 
                         <div className="patient-action-wrapper">
 
@@ -964,11 +1007,24 @@ function Dashboard({ user, onLogout }) {
                           {activeActionPatientId === patient.id && (
 
                             <div className="patient-action-menu">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedPatientDetail({
+                                    id: patient.id,
+                                    number: patientNumberById.get(patient.id),
+                                  })
+                                  setActiveActionPatientId(null)
+                                }}
+                              >
+                                Lihat Detail
+                              </button>
 
                               {canEditPatients && (
                                 <button
                                   type="button"
                                   onClick={() => {
+                                    setPatientPhoneError(false)
                                     setEditingPatient({
                                       ...patient,
                                       birth_date:
@@ -1336,10 +1392,17 @@ function Dashboard({ user, onLogout }) {
 
         <div className="date-button">
           <CalendarDays size={17} />
-          {formatDate(new Date())}
+          {new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: 'long', year: 'numeric', timeZone: 'Asia/Makassar' }).format(dashboardStats.data ? new Date(dashboardStats.data.clinic_date + 'T00:00:00+08:00') : new Date())}
         </div>
 
       </section>
+
+      {dashboardStats.error && (
+        <div className="error-message" role="status">
+          Statistik dashboard gagal dimuat. {dashboardStats.error}{' '}
+          <button type="button" className="cancel-button" onClick={dashboardStats.refresh} disabled={dashboardStats.loading}>Coba lagi</button>
+        </div>
+      )}
 
       <section className="stats-grid">
 
@@ -1352,11 +1415,7 @@ function Dashboard({ user, onLogout }) {
 
           <p>Total Pasien</p>
 
-          <h3>
-            {loadingPatients
-              ? '...'
-              : patients.length.toLocaleString('id-ID')}
-          </h3>
+          <h3>{dashboardStats.value('total_patients')}</h3>
 
           <span className="stat-description">
             Berdasarkan data pasien backend
@@ -1371,10 +1430,10 @@ function Dashboard({ user, onLogout }) {
           </div>
 
           <p>Total Dokter</p>
-          <h3>Belum tersedia</h3>
+          <h3>{dashboardStats.value('total_doctors')}</h3>
 
           <span className="stat-description">
-            Menunggu integrasi data dokter
+            Dokter terdaftar dalam database
           </span>
         </div>
 
@@ -1386,10 +1445,10 @@ function Dashboard({ user, onLogout }) {
           </div>
 
           <p>Kunjungan Hari Ini</p>
-          <h3>Belum tersedia</h3>
+          <h3>{dashboardStats.value('visits_today')}</h3>
 
           <span className="stat-description">
-            Menunggu modul pendaftaran dan kunjungan
+            Pemeriksaan tercatat hari ini (WITA)
           </span>
         </div>
 
@@ -1401,10 +1460,10 @@ function Dashboard({ user, onLogout }) {
           </div>
 
           <p>Antrean Aktif</p>
-          <h3>Belum tersedia</h3>
+          <h3>{dashboardStats.value('active_queues')}</h3>
 
           <span className="stat-description">
-            Menunggu integrasi antrean digital
+            Antrean menunggu atau dipanggil
           </span>
         </div>
 
@@ -1889,7 +1948,14 @@ function Dashboard({ user, onLogout }) {
         </footer>
 
       </main>
-
+      {canViewPatients && selectedPatientDetail && (
+        <PatientDetail
+          key={selectedPatientDetail.id}
+          patientId={selectedPatientDetail.id}
+          displayNumber={patientNumberById.get(selectedPatientDetail.id) || selectedPatientDetail.number}
+          onClose={() => setSelectedPatientDetail(null)}
+        />
+      )}
     </div>
 
   )

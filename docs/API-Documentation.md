@@ -8,9 +8,11 @@ Otorisasi menggunakan Bearer JWT; route bertanda JWT memeriksa akun aktif serta 
 | POST | `/auth/register` | Register | Publik | 201 |
 | POST | `/auth/login` | Login | Publik | 200 |
 | GET | `/auth/me` | Get My Profile | JWT | 200 |
+| GET | `/api/dashboard/summary` | Ringkasan statistik klinik (agregat) | JWT: admin, staff, doctor | 200 |
 | GET | `/api/patients` | Get Patients | JWT | 200 |
 | POST | `/api/patients` | Create Patient | JWT | 201 |
 | GET | `/api/patients/{patient_id}` | Get Patient | JWT | 200 |
+| GET | `/api/patients/{patient_id}/detail` | Identitas, umur, dan riwayat operasional satu pasien (read-only) | JWT: admin, staff, doctor | 200 |
 | PUT | `/api/patients/{patient_id}` | Update Patient | JWT | 200 |
 | DELETE | `/api/patients/{patient_id}` | Delete Patient | JWT | 204 |
 | GET | `/api/doctors` | Get Doctors | JWT | 200 |
@@ -59,3 +61,18 @@ POST /api/ai-evaluator/evaluate: diagnosis, treatment, notes. Response mencakup 
 - Rendering Node.js: POST /session, GET /csr, GET /ssr, GET /api/queue-summary, dan sesi logout. Buka melalui menu CSR & SSR; token tidak ada dalam URL.
 
 Detail request, response, skema dan role dapat diperiksa pada kode route dan Swagger. Jangan masukkan data pasien asli atau token ke screenshot publik.
+
+
+## Ringkasan Dashboard
+
+`GET /api/dashboard/summary` membaca empat agregat dalam satu query SQLAlchemy, tanpa mengirim data identitas atau rekam medis. Respons: `total_patients`, `total_doctors`, `visits_today`, `active_queues` (integer nonnegatif) dan `clinic_date` (tanggal WITA). Total dokter adalah jumlah baris master dokter. Kunjungan hari ini dihitung dari `visit_time` dalam rentang hari WITA, bukan tanggal pendaftaran atau jadwal. Antrean aktif mencakup `waiting` dan `called`; `completed` tidak dihitung.
+
+Dashboard memuat data saat dibuka dan diperbarui ketika menerima event `/ws/queues` yang relevan, koneksi kembali terhubung, tab aktif, atau setiap 30 detik saat terlihat. Endpoint bersifat read-only dan dilindungi JWT. Tidak perlu migration baru.
+
+## Validasi telepon pasien
+
+POST /api/patients dan PUT /api/patients/{patient_id} mengharuskan phone berupa string 12 atau 13 digit angka ASCII dan diawali 08 (contoh 081234567890 atau 0812345678901). Input yang tidak sesuai menghasilkan HTTP 422. GET tetap dapat mengembalikan nomor lama tanpa mengubah data. Nomor urut PT-xxx di daftar pasien merupakan nomor tampilan; ID permanen database tetap digunakan untuk seluruh endpoint dan relasi.
+
+## Detail Data Pasien
+
+GET /api/patients/{patient_id}/detail mengembalikan patient (skema PatientResponse), age_years berdasarkan tanggal WITA, dan history (pendaftaran, jadwal/dokter, nomor/status antrean, status/waktu pemeriksaan). Riwayat diurutkan terbaru dan hanya untuk patient_id yang diminta. Pasien tanpa riwayat mendapat array kosong; pasien tidak ditemukan 404; autentikasi 401/403. Nomor lama tetap dapat dibaca. Cache-Control: no-store. Catatan klinis (keluhan, diagnosis, tindakan, catatan tambahan) diisi hanya jika akun dokter bertugas pada jadwal tersebut; peran lain menerima null. Endpoint lama dan hak aksesnya tidak diubah. Tidak ada migration atau perubahan data.

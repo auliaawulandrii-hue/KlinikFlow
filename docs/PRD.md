@@ -15,8 +15,8 @@ Mengurangi pencatatan terpisah, menghubungkan jadwal dengan pendaftaran dan antr
 | ID | Kebutuhan |
 |---|---|
 | FR01 | Login dan otorisasi admin, staff, dokter; password di-hash. |
-| FR02 | Dashboard ringkasan data klinik. |
-| FR03 | CRUD pasien dan master dokter/jadwal melalui API sesuai role. |
+| FR02 | Dashboard menampilkan total pasien, total dokter, kunjungan hari ini (WITA), dan antrean aktif dari PostgreSQL; diperbarui melalui WebSocket, reconnect, tab aktif, dan polling ketika terlihat. |
+| FR03 | CRUD pasien dan master dokter/jadwal melalui API sesuai role. Nomor telepon baru/diubah harus 12–13 digit dan diawali 08; nomor urut tampilan tidak mengubah ID permanen. |
 | FR04 | Pendaftaran pada jadwal yang tersedia; validasi duplikat dan kuota. |
 | FR05 | Pembuatan antrean dan perubahan status waiting/called/completed; penyelesaian mensyaratkan pemeriksaan. |
 | FR06 | Dokter mencatat hasil pemeriksaan dan memperbarui catatan sesuai aturan bisnis. |
@@ -26,6 +26,7 @@ Mengurangi pencatatan terpisah, menghubungkan jadwal dengan pendaftaran dan antr
 | FR10 | Mock AI Evaluator menilai kelengkapan dokumentasi dengan output Pydantic, retry, fallback dan penanda sumber. |
 | FR11 | WebSocket memancarkan perubahan antrean/kunjungan, jumlah koneksi aktif, timestamp dan push 5 detik. |
 | FR12 | CSR dan SSR menampilkan statistik antrean aktual yang sebanding dan dapat diukur dengan Lighthouse. |
+| FR13 | Detail baca-saja satu pasien (identitas, umur, riwayat pendaftaran, antrean, kunjungan); catatan klinis pada detail hanya untuk dokter yang bertugas. |
 
 ## Non-functional requirements
 | ID | Kebutuhan |

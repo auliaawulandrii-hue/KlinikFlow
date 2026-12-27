@@ -1,11 +1,6 @@
 
-import { useEffect, useMemo, useState } from 'react'
+import { Component, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import Login from './Login'
-import OperationalModules from './OperationalModules'
-import PatientDetail from './PatientDetail'
-import AIEvaluator from './AIEvaluator'
-import AuditLogPage from './AuditLogPage'
-import RenderingComparison from './RenderingComparison'
 import { useDashboardStats } from './useDashboardStats'
 
 import {
@@ -42,7 +37,6 @@ import {
   HeartPulse,
   Menu,
   RefreshCw,
-  Download,
   Stethoscope,
   CalendarClock,
   ClipboardPlus,
@@ -60,7 +54,84 @@ import {
   UserCog,
 } from 'lucide-react'
 
+import './PatientDetail.css'
 import './App.css'
+
+// The dashboard and login remain eager; feature modules load only when requested.
+const OperationalModules = lazy(() => import('./OperationalModules'))
+const PatientDetail = lazy(() => import('./PatientDetail'))
+const AIEvaluator = lazy(() => import('./AIEvaluator'))
+const AuditLogPage = lazy(() => import('./AuditLogPage'))
+const RenderingComparison = lazy(() => import('./RenderingComparison'))
+const DoctorsPage = lazy(() => import('./DoctorsPage'))
+const ReportPage = lazy(() => import('./ReportPage'))
+const SettingsPage = lazy(() => import('./SettingsPage'))
+
+class FeatureLoadBoundary extends Component {
+  state = { failed: false }
+
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+
+  componentDidUpdate(previous) {
+    if (this.state.failed && previous.resetKey !== this.props.resetKey) {
+      this.setState({ failed: false })
+    }
+  }
+
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children
+  }
+}
+
+function PageModuleState({ failed = false }) {
+  return (
+    <section className="content-card" aria-busy={!failed}>
+      <div className="card-header">
+        <div>
+          <h3 role={failed ? 'alert' : 'status'}>{failed ? 'Modul tidak dapat dimuat.' : 'Memuat modul...'}</h3>
+          {failed && <p>Periksa koneksi lalu muat ulang aplikasi.</p>}
+        </div>
+        {failed && <button type="button" className="cancel-button" onClick={() => window.location.reload()}><RefreshCw size={16} /> Muat ulang</button>}
+      </div>
+    </section>
+  )
+}
+
+// Reuse the existing dialog styles and controls while its code chunk is loading.
+function PatientDetailModuleState({ onClose, failed = false }) {
+  const dialog = useRef(null)
+  useEffect(() => {
+    const node = dialog.current
+    if (node && !node.open) node.showModal()
+    return () => { if (node?.open) node.close() }
+  }, [])
+
+  return (
+    <dialog ref={dialog} className="patient-detail-dialog" aria-labelledby="patient-detail-loading-title"
+      onCancel={(event) => { event.preventDefault(); onClose() }}>
+      <header className="patient-detail-header">
+        <div>
+          <h2 id="patient-detail-loading-title">Detail Data Pasien</h2>
+          <p>Informasi identitas dan riwayat pelayanan pasien.</p>
+        </div>
+        <button type="button" className="patient-detail-close" aria-label="Tutup Detail" onClick={onClose}><X size={22} /></button>
+      </header>
+      <div className="patient-detail-body" aria-busy={!failed}>
+        {failed ? <div className="patient-detail-error" role="alert">
+          <AlertCircle size={21} aria-hidden="true" />
+          <div><strong>Detail pasien tidak dapat dimuat</strong><p>Periksa koneksi lalu muat ulang aplikasi.</p>
+            <button type="button" className="cancel-button" onClick={() => window.location.reload()}><RefreshCw size={16} /> Muat ulang</button>
+          </div>
+        </div> : <p className="patient-detail-loading" role="status">Memuat detail pasien...</p>}
+      </div>
+      <footer className="patient-detail-footer">
+        <button type="button" className="cancel-button" onClick={onClose}>Tutup</button>
+      </footer>
+    </dialog>
+  )
+}
 
 // ==================================================
 // NAVIGATION CONFIGURATION
@@ -331,8 +402,8 @@ function Dashboard({ user, onLogout }) {
   // FETCH PATIENTS
   // ==================================================
 
-  const fetchPatients = async () => {
-    dashboardStats.refresh()
+  const fetchPatients = async (refreshDashboard = true) => {
+    if (refreshDashboard !== false) dashboardStats.refresh()
     try {
       setLoadingPatients(true)
       setPatientError('')
@@ -484,7 +555,8 @@ function Dashboard({ user, onLogout }) {
 
   useEffect(() => {
     if (canViewPatients) {
-      fetchPatients()
+      // useDashboardStats already loads on dashboard mount; avoid a duplicate startup request.
+      fetchPatients(false)
     } else {
       setLoadingPatients(false)
     }
@@ -1092,258 +1164,6 @@ function Dashboard({ user, onLogout }) {
     )
   }
 
-  // ==================================================
-  // DOCTOR FORM
-  // ==================================================
-
-  const renderDoctorForm = (isEditing = false) => {
-    if (!canManageDoctors) return null
-
-    const doctor = isEditing ? editingDoctor : newDoctor
-    const setDoctor = isEditing ? setEditingDoctor : setNewDoctor
-    const submitHandler = isEditing ? handleEditDoctor : handleAddDoctor
-
-    return (
-      <section className="content-card patient-form-card">
-        <div className="card-header">
-          <div>
-            <h3>{isEditing ? 'Edit Data Dokter' : 'Tambah Dokter Baru'}</h3>
-            <p>
-              {isEditing
-                ? 'Perbarui informasi dokter.'
-                : 'Masukkan ID akun pengguna yang memiliki role dokter.'}
-            </p>
-          </div>
-        </div>
-
-        <form onSubmit={submitHandler}>
-          <div className="form-grid">
-            <div className="form-group">
-              <label htmlFor={isEditing ? 'edit-doctor-user' : 'doctor-user'}>
-                User ID
-              </label>
-              <input
-                id={isEditing ? 'edit-doctor-user' : 'doctor-user'}
-                type="number"
-                min="1"
-                value={doctor.user_id ?? ''}
-                onChange={(event) =>
-                  setDoctor({ ...doctor, user_id: event.target.value })
-                }
-                placeholder="Masukkan ID akun pengguna dokter"
-                required
-              />
-            </div>
-
-            <div className="form-group">
-              <label htmlFor={isEditing ? 'edit-doctor-specialization' : 'doctor-specialization'}>
-                Spesialisasi
-              </label>
-              <input
-                id={isEditing ? 'edit-doctor-specialization' : 'doctor-specialization'}
-                type="text"
-                minLength="3"
-                maxLength="100"
-                value={doctor.specialization || ''}
-                onChange={(event) =>
-                  setDoctor({ ...doctor, specialization: event.target.value })
-                }
-                placeholder="Contoh: Dokter Umum"
-                required
-              />
-            </div>
-
-            <div className="form-group">
-              <label htmlFor={isEditing ? 'edit-doctor-license' : 'doctor-license'}>
-                Nomor SIP
-              </label>
-              <input
-                id={isEditing ? 'edit-doctor-license' : 'doctor-license'}
-                type="text"
-                minLength="3"
-                maxLength="50"
-                value={doctor.license_number || ''}
-                onChange={(event) =>
-                  setDoctor({ ...doctor, license_number: event.target.value })
-                }
-                placeholder="Masukkan nomor izin praktik"
-                required
-              />
-            </div>
-          </div>
-
-          <div className="form-actions">
-            <button
-              type="submit"
-              className="primary-button"
-              disabled={savingDoctor}
-            >
-              {savingDoctor
-                ? 'Menyimpan...'
-                : isEditing
-                  ? 'Simpan Perubahan'
-                  : 'Simpan Dokter'}
-            </button>
-
-            <button
-              type="button"
-              className="cancel-button"
-              onClick={() => {
-                setShowAddDoctor(false)
-                setEditingDoctor(null)
-              }}
-              disabled={savingDoctor}
-            >
-              Batal
-            </button>
-          </div>
-        </form>
-      </section>
-    )
-  }
-
-  // ==================================================
-  // DOCTOR TABLE
-  // ==================================================
-
-  const renderDoctorTable = () => (
-    <section className="content-card">
-      <div className="card-header">
-        <div>
-          <h3>Daftar Dokter</h3>
-          <p>Data dokter yang tersimpan di database KlinikFlow.</p>
-        </div>
-
-        <div className="form-actions">
-          <button
-            className="cancel-button"
-            type="button"
-            onClick={fetchDoctors}
-            disabled={loadingDoctors}
-          >
-            <RefreshCw size={16} />
-            Refresh
-          </button>
-
-          {canManageDoctors && (
-            <button
-              className="primary-button"
-              type="button"
-              onClick={() => {
-                setEditingDoctor(null)
-                setNewDoctor(emptyDoctor)
-                setShowAddDoctor(true)
-              }}
-            >
-              <Plus size={18} />
-              Tambah Dokter
-            </button>
-          )}
-        </div>
-      </div>
-
-      {doctorError && (
-        <p className="error-message">{doctorError}</p>
-      )}
-
-      <div className="table-wrapper">
-        <table>
-          <thead>
-            <tr>
-              <th>ID DOKTER</th>
-              <th>USER ID</th>
-              <th>SPESIALISASI</th>
-              <th>NOMOR SIP</th>
-              <th>AKSI</th>
-            </tr>
-          </thead>
-
-          <tbody>
-            {loadingDoctors ? (
-              <tr>
-                <td colSpan="5">Memuat data dokter...</td>
-              </tr>
-            ) : doctors.length === 0 ? (
-              <tr>
-                <td colSpan="5">Belum ada data dokter.</td>
-              </tr>
-            ) : (
-              doctors.map((doctor) => (
-                <tr key={doctor.id}>
-                  <td className="patient-id">
-                    DR-{String(doctor.id).padStart(3, '0')}
-                  </td>
-                  <td>{doctor.user_id}</td>
-                  <td>{doctor.specialization || '-'}</td>
-                  <td>{doctor.license_number || '-'}</td>
-                  <td>
-                    {canManageDoctors ? (
-                      <div className="patient-action-wrapper">
-                        <button
-                          className="action-button"
-                          type="button"
-                          aria-label={`Aksi dokter ${doctor.id}`}
-                          onClick={() =>
-                            setActiveActionDoctorId(
-                              activeActionDoctorId === doctor.id
-                                ? null
-                                : doctor.id
-                            )
-                          }
-                        >
-                          <MoreHorizontal size={20} />
-                        </button>
-
-                        {activeActionDoctorId === doctor.id && (
-                          <div className="patient-action-menu">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingDoctor({
-                                  ...doctor,
-                                  user_id: String(doctor.user_id),
-                                })
-                                setShowAddDoctor(false)
-                                setActiveActionDoctorId(null)
-                              }}
-                            >
-                              Edit Dokter
-                            </button>
-
-                            <button
-                              type="button"
-                              className="delete-action"
-                              onClick={() => {
-                                setActiveActionDoctorId(null)
-                                handleDeleteDoctor(doctor)
-                              }}
-                            >
-                              Hapus Dokter
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    ) : (
-                      <span className="read-only-label">Lihat saja</span>
-                    )}
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-
-      <div className="table-footer">
-        Menampilkan {doctors.length} dokter
-      </div>
-    </section>
-  )
-
-  // ==================================================
-  // DOCTOR PAGE
-  // ==================================================
-
   const renderDoctorsPage = () => {
     if (!canViewDoctors) {
       return (
@@ -1355,21 +1175,26 @@ function Dashboard({ user, onLogout }) {
       )
     }
 
-    return (
-      <>
-        <section className="welcome-section">
-          <div>
-            <span className="welcome-label">DOCTOR MANAGEMENT</span>
-            <h2>Manajemen Dokter</h2>
-            <p>Kelola data akun dokter, spesialisasi, dan nomor izin praktik.</p>
-          </div>
-        </section>
-
-        {showAddDoctor && renderDoctorForm(false)}
-        {editingDoctor && renderDoctorForm(true)}
-        {renderDoctorTable()}
-      </>
-    )
+    return <DoctorsPage
+      canManageDoctors={canManageDoctors}
+      editingDoctor={editingDoctor}
+      newDoctor={newDoctor}
+      setEditingDoctor={setEditingDoctor}
+      setNewDoctor={setNewDoctor}
+      handleEditDoctor={handleEditDoctor}
+      handleAddDoctor={handleAddDoctor}
+      savingDoctor={savingDoctor}
+      setShowAddDoctor={setShowAddDoctor}
+      fetchDoctors={fetchDoctors}
+      loadingDoctors={loadingDoctors}
+      emptyDoctor={emptyDoctor}
+      doctorError={doctorError}
+      doctors={doctors}
+      activeActionDoctorId={activeActionDoctorId}
+      setActiveActionDoctorId={setActiveActionDoctorId}
+      handleDeleteDoctor={handleDeleteDoctor}
+      showAddDoctor={showAddDoctor}
+    />
   }
 
   // ==================================================
@@ -1521,172 +1346,9 @@ function Dashboard({ user, onLogout }) {
   // REPORT PAGE
   // ==================================================
 
-  const renderReportPage = () => (
-    <>
-
-      <section className="welcome-section">
-        <div>
-          <span className="welcome-label">ANALYTICS</span>
-          <h2>Laporan Klinik</h2>
-
-          <p>
-            Statistik dan ringkasan aktivitas sistem.
-          </p>
-        </div>
-      </section>
-
-      <section className="content-card">
-
-        <div className="card-header">
-          <div>
-            <h3>Filter Laporan</h3>
-            <p>Pilih jenis laporan yang ingin ditampilkan.</p>
-          </div>
-        </div>
-
-        {pageError && (
-          <p className="error-message">{pageError}</p>
-        )}
-
-        <div className="form-group">
-          <label htmlFor="report-kind">Jenis Laporan</label>
-
-          <select
-            id="report-kind"
-            value={reportKind}
-            onChange={(event) => {
-              setReportKind(event.target.value)
-              fetchReport(event.target.value)
-            }}
-          >
-            <option value="status">Status</option>
-            <option value="success">Success</option>
-            <option value="errors">Errors</option>
-          </select>
-        </div>
-
-        <div className="form-actions">
-
-          <button
-            className="primary-button"
-            type="button"
-            onClick={() => fetchReport(reportKind)}
-            disabled={loadingReport}
-          >
-            <RefreshCw size={16} />
-            {loadingReport ? 'Memuat...' : 'Tampilkan Laporan'}
-          </button>
-
-          <button
-            className="cancel-button"
-            type="button"
-            onClick={handleExportReport}
-            disabled={exporting}
-          >
-            <Download size={16} />
-            {exporting ? 'Mengekspor...' : 'Ekspor CSV'}
-          </button>
-
-        </div>
-
-      </section>
-
-      <section className="content-card report-result">
-
-        <div className="card-header">
-          <div>
-            <h3>Hasil Laporan</h3>
-            <p>Respons laporan yang dikirim backend.</p>
-          </div>
-        </div>
-
-        {loadingReport ? (
-          <p>Memuat laporan...</p>
-        ) : report ? (
-          <pre className="report-json">
-            {JSON.stringify(report, null, 2)}
-          </pre>
-        ) : (
-          <p>Belum ada laporan yang dimuat.</p>
-        )}
-
-      </section>
-
-    </>
-  )
-
   // ==================================================
   // SETTINGS PAGE
   // ==================================================
-
-  const renderSettingsPage = () => (
-    <>
-
-      <section className="welcome-section">
-        <div>
-          <span className="welcome-label">ACCOUNT</span>
-          <h2>Pengaturan Akun</h2>
-          <p>Informasi pengguna yang sedang login.</p>
-        </div>
-      </section>
-
-      <section className="content-card">
-
-        <div className="card-header">
-          <div>
-            <h3>Profil Pengguna</h3>
-            <p>Data profil dari endpoint /auth/me.</p>
-          </div>
-        </div>
-
-        <div className="form-grid">
-
-          <div className="form-group">
-            <label>Nama Lengkap</label>
-            <input value={displayName} readOnly />
-          </div>
-
-          <div className="form-group">
-            <label>Email</label>
-            <input value={user?.email || '-'} readOnly />
-          </div>
-
-          <div className="form-group">
-            <label>Role</label>
-            <input value={displayRole} readOnly />
-          </div>
-
-          <div className="form-group">
-            <label>Status Akun</label>
-            <input
-              value={
-                user?.is_active === true
-                  ? 'Aktif'
-                  : user?.is_active === false
-                    ? 'Tidak aktif'
-                    : 'Tidak diketahui'
-              }
-              readOnly
-            />
-          </div>
-
-        </div>
-
-        <div className="form-actions">
-          <button
-            className="cancel-button"
-            type="button"
-            onClick={onLogout}
-          >
-            <LogOut size={17} />
-            Keluar dari Akun
-          </button>
-        </div>
-
-      </section>
-
-    </>
-  )
 
   // ==================================================
   // PAGE ROUTER
@@ -1706,10 +1368,24 @@ function Dashboard({ user, onLogout }) {
         return <AuditLogPage user={user} />
 
       case 'Laporan':
-        return renderReportPage()
+        return <ReportPage
+          pageError={pageError}
+          reportKind={reportKind}
+          setReportKind={setReportKind}
+          fetchReport={fetchReport}
+          loadingReport={loadingReport}
+          handleExportReport={handleExportReport}
+          exporting={exporting}
+          report={report}
+        />
 
       case 'Pengaturan':
-        return renderSettingsPage()
+        return <SettingsPage
+          displayName={displayName}
+          user={user}
+          displayRole={displayRole}
+          onLogout={onLogout}
+        />
 
       case 'Manajemen Dokter':
         return renderDoctorsPage()
@@ -1937,7 +1613,11 @@ function Dashboard({ user, onLogout }) {
         {/* PAGE CONTENT */}
 
         <div className="dashboard-content">
-          {renderPageContent()}
+          <FeatureLoadBoundary resetKey={activePage} fallback={<PageModuleState failed />}>
+            <Suspense fallback={<PageModuleState />}>
+              {renderPageContent()}
+            </Suspense>
+          </FeatureLoadBoundary>
         </div>
 
         {/* FOOTER */}
@@ -1949,12 +1629,17 @@ function Dashboard({ user, onLogout }) {
 
       </main>
       {canViewPatients && selectedPatientDetail && (
-        <PatientDetail
-          key={selectedPatientDetail.id}
-          patientId={selectedPatientDetail.id}
-          displayNumber={patientNumberById.get(selectedPatientDetail.id) || selectedPatientDetail.number}
-          onClose={() => setSelectedPatientDetail(null)}
-        />
+        <FeatureLoadBoundary resetKey={selectedPatientDetail.id}
+          fallback={<PatientDetailModuleState failed onClose={() => setSelectedPatientDetail(null)} />}>
+          <Suspense fallback={<PatientDetailModuleState onClose={() => setSelectedPatientDetail(null)} />}>
+            <PatientDetail
+              key={selectedPatientDetail.id}
+              patientId={selectedPatientDetail.id}
+              displayNumber={patientNumberById.get(selectedPatientDetail.id) || selectedPatientDetail.number}
+              onClose={() => setSelectedPatientDetail(null)}
+            />
+          </Suspense>
+        </FeatureLoadBoundary>
       )}
     </div>
 
@@ -2000,22 +1685,28 @@ function App() {
       }
 
       try {
-        const profile = await getCurrentUser()
+        // The HTML bootstrap starts this same authenticated GET while the app downloads.
+        // On transport/server errors the original Axios retry/fallback path remains in use.
+        const initialSession = window.__klinikflowInitialSession
+        const early = await initialSession?.read(token)
+        if (!mounted || localStorage.getItem('access_token') !== token) return
+        if (early?.unauthorized) throw new Error('Session rejected')
+        const profile = early?.ok ? early.profile : await getCurrentUser()
 
-        if (mounted) {
+        if (mounted && localStorage.getItem('access_token') === token) {
           setUser(profile)
         }
 
       } catch {
-        logoutUser()
-
-        if (mounted) {
+        if (mounted && localStorage.getItem('access_token') === token) {
+          logoutUser()
           setUser(null)
           setAuthError('Sesi login berakhir. Silakan login kembali.')
         }
 
       } finally {
         if (mounted) {
+          delete window.__klinikflowInitialSession
           setCheckingAuth(false)
         }
       }

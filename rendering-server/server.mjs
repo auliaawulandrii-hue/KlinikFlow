@@ -43,7 +43,7 @@ export async function loadSummary(token, { apiUrl = process.env.KLINIKFLOW_API_U
   catch { throw new RenderError(503); }
 }
 
-function page(mode, content, authenticated = true) {
+function renderPage(mode, content, authenticated = true, frontendOrigin = 'http://localhost:5173') {
   const isCSR = mode === 'csr';
   const name = isCSR ? 'Client-Side Rendering' : 'Server-Side Rendering';
   return `<!doctype html>
@@ -53,7 +53,7 @@ function page(mode, content, authenticated = true) {
 <aside class="notice"><strong>Data asli PostgreSQL.</strong> Ringkasan seluruh antrean yang tersimpan (semua jadwal), tanpa identitas pasien. Data diperbarui setiap pemuatan halaman.</aside>
 <div id="summary" aria-live="polite" aria-busy="${isCSR && authenticated}">${content}</div>
 ${isCSR && authenticated?'<noscript><p>Aktifkan JavaScript untuk memuat data pada halaman CSR.</p></noscript>':''}</main>
-<footer class="wrap"><a href="http://localhost:5173">Kembali ke KlinikFlow</a> · Modul Materi 10${authenticated?' <form class="session-end" method="post" action="/session/end"><button type="submit">Akhiri sesi rendering</button></form>':''}</footer>
+<footer class="wrap"><a href="${frontendOrigin}">Kembali ke KlinikFlow</a> · Modul Materi 10${authenticated?' <form class="session-end" method="post" action="/session/end"><button type="submit">Akhiri sesi rendering</button></form>':''}</footer>
 ${isCSR && authenticated?'<script type="module" src="/assets/csr.mjs"></script>':''}</body></html>`;
 }
 
@@ -63,8 +63,15 @@ function cookieId(req) {
   const value=matches[0].slice(COOKIE.length+1);
   return /^[a-f0-9]{64}$/.test(value)?value:null;
 }
-function setCookie(id, seconds) {
-  return COOKIE+'='+id+'; Path=/; HttpOnly; SameSite=Lax; Max-Age='+seconds;
+function sessionCookie(id, seconds, secure) {
+  return COOKIE+'='+id+'; Path=/; HttpOnly; SameSite=Lax; Max-Age='+seconds+(secure?'; Secure':'');
+}
+function exactOrigin(value) {
+  const url = new URL(value);
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password ||
+      url.pathname !== '/' || url.search || url.hash || value.includes('*'))
+    throw new Error('Rendering origin must be an exact HTTP(S) origin');
+  return url.origin;
 }
 function statusFor(error) { return [401,403].includes(error?.status)?error.status:503; }
 async function readForm(req) {
@@ -78,7 +85,18 @@ async function readForm(req) {
   return new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
 }
 
-export function createRenderingServer({ getSummary=loadSummary, origins=allowedOrigins, sessionTtlMs=SESSION_TTL, now=()=>Date.now() }={}) {
+export function createRenderingServer({
+  getSummary=loadSummary, origins=allowedOrigins, sessionTtlMs=SESSION_TTL, now=()=>Date.now(),
+  frontendUrl=process.env.RENDER_FRONTEND_URL,
+  publicOrigin=process.env.RENDER_PUBLIC_ORIGIN,
+}={}) {
+  const trustedOrigins=origins.map(exactOrigin);
+  const frontendOrigin=exactOrigin(frontendUrl || trustedOrigins[0]);
+  if (!trustedOrigins.includes(frontendOrigin)) throw new Error('Rendering frontend must be in RENDER_ALLOWED_ORIGINS');
+  const externalOrigin=publicOrigin ? exactOrigin(publicOrigin) : null;
+  const secureCookie=externalOrigin?.startsWith('https://') || false;
+  const page=(mode,content,authenticated=true)=>renderPage(mode,content,authenticated,frontendOrigin);
+  const setCookie=(id,seconds)=>sessionCookie(id,seconds,secureCookie);
   const sessions=new Map();
   const headers={
     'Cache-Control':'no-store',
@@ -104,7 +122,7 @@ export function createRenderingServer({ getSummary=loadSummary, origins=allowedO
 
     // JWT is accepted only by POST from the configured frontend; never in the URL.
     if(route==='/session' && req.method==='POST'){
-      if(!origins.includes(req.headers.origin))return send(403,html,page('csr',authMarkup('Buka menu CSR & SSR dari KlinikFlow.'),false));
+      if(!trustedOrigins.includes(req.headers.origin))return send(403,html,page('csr',authMarkup('Buka menu CSR & SSR dari KlinikFlow.'),false));
       let form;
       try {form=await readForm(req);}
       catch(e){return send(e.status||400,html,page('csr',authMarkup('Permintaan sesi tidak valid.'),false));}
@@ -123,7 +141,12 @@ export function createRenderingServer({ getSummary=loadSummary, origins=allowedO
       return send(303,'text/plain','Redirect',{Location:'/'+mode,'Set-Cookie':setCookie(id,Math.max(1,Math.ceil((expires-now())/1000)))});
     }
     if(route==='/session/end' && req.method==='POST'){
-      if(req.headers.origin!=='http://'+req.headers.host && req.headers['sec-fetch-site']!=='same-origin')return send(403,'text/plain','Forbidden');
+      const expectedOrigin=externalOrigin || 'http://'+req.headers.host;
+      // Behind TLS termination the trusted configured public origin, not a spoofable forwarded header,
+      // determines the logout origin. Preserve the original local same-origin behavior.
+      const allowed=externalOrigin ? req.headers.origin===expectedOrigin :
+        (req.headers.origin===expectedOrigin || req.headers['sec-fetch-site']==='same-origin');
+      if(!allowed)return send(403,'text/plain','Forbidden');
       drop(req);
       return send(303,'text/plain','Redirect',{Location:'/csr','Set-Cookie':setCookie('',0)});
     }
@@ -159,7 +182,7 @@ export function createRenderingServer({ getSummary=loadSummary, origins=allowedO
   });
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
-  const port=Number(process.env.RENDER_PORT || 8003),server=createRenderingServer();
+  const port=Number(process.env.RENDER_PORT || process.env.PORT || 8003),host=process.env.RENDER_HOST || '127.0.0.1',server=createRenderingServer();
   server.on('error',error=>{console.error(error.code==='EADDRINUSE'?`Port ${port} sudah digunakan. Jangan menjalankan server dua kali.`:'Rendering server gagal dimulai.');process.exitCode=1;});
-  server.listen(port,'127.0.0.1',()=>console.log(`KlinikFlow Materi 10: http://127.0.0.1:${port}/csr dan /ssr (buka melalui menu CSR & SSR)`));
+  server.listen(port,host,()=>console.log('KlinikFlow Materi 10: listening on '+host+':'+port+' (buka melalui menu CSR & SSR)'));
 }

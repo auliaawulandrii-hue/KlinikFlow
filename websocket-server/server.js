@@ -250,7 +250,7 @@ export function createMonitoringServer({
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const monitor = createMonitoringServer({
     host: process.env.MONITOR_HOST || '127.0.0.1',
-    port: Number(process.env.MONITOR_PORT || 8002),
+    port: Number(process.env.MONITOR_PORT || process.env.PORT || 8002),
     apiBase: process.env.KLINIKFLOW_API_URL || 'http://127.0.0.1:8001',
     allowedOrigins: process.env.MONITOR_ALLOWED_ORIGINS?.split(',').map(v => v.trim()) || defaultOrigins,
   })

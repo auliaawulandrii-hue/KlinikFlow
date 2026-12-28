@@ -2,6 +2,7 @@ from fastapi import FastAPI, Depends, HTTPException, Query, Request
 from typing import Literal
 from fastapi.responses import Response
 from fastapi.middleware.cors import CORSMiddleware
+from backend.core.hosting import allowed_origins
 
 from backend.audit_log.middleware import (
     audit_middleware,
@@ -76,10 +77,7 @@ app.state.audit_service = AuditService(AuditLogRepository(SessionLocal), log_tra
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-    ],
+    allow_origins=allowed_origins(),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

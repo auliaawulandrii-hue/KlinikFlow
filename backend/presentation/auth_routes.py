@@ -9,6 +9,7 @@ from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
 from backend.database.connection import get_db
+from backend.core.hosting import public_registration_enabled
 
 from backend.schemas.user import (
     UserRegister,
@@ -53,6 +54,11 @@ def register(
     service: AuthService = Depends(get_auth_service)
 ):
 
+    if not public_registration_enabled():
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Pendaftaran akun publik tidak diaktifkan.",
+        )
     try:
         return service.register(data.model_dump())
 

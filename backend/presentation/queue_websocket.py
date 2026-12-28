@@ -7,12 +7,13 @@ from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect
 from starlette.concurrency import run_in_threadpool
 
 from backend.core.security import JWT_ALGORITHM, SECRET_KEY
+from backend.core.hosting import allowed_origins
 from backend.database.connection import SessionLocal
 from backend.presentation.auth_dependencies import get_current_user
 
 
 ALLOWED_ROLES = {"admin", "doctor", "staff"}
-ALLOWED_ORIGINS = {"http://localhost:5173", "http://127.0.0.1:5173"}
+ALLOWED_ORIGINS = set(allowed_origins())
 
 
 def authenticate(token: str) -> float:

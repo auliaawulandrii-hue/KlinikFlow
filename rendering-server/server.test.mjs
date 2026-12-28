@@ -111,3 +111,32 @@ test('Expired or revoked session is denied; server-side logout invalidates cooki
     assert.equal((await get(base,'/ssr',third)).status,401);
   },{now:()=>tick,sessionTtlMs:1000});
 });
+test('Hosted HTTPS session uses secure cookie and the configured frontend link',async()=>{
+  const frontend='https://demo-web.example.com', publicOrigin='https://demo-render.example.com';
+  await runWithServer(async()=>summary,async base=>{
+    const denied=await open(base,'csr',TOKEN,'https://untrusted.example');
+    assert.equal(denied.status,403);
+    const response=await open(base,'ssr',TOKEN,frontend);
+    assert.equal(response.status,303);
+    const set=response.headers.get('set-cookie');
+    assert.match(set,/; Secure/);
+    assert.match(set,/HttpOnly/);
+    assert.match(set,/SameSite=Lax/);
+    assert.ok(!set.includes(TOKEN));
+    const cookie=set.split(';')[0];
+    const html=await (await get(base,'/ssr',cookie)).text();
+    assert.ok(html.includes('href="'+frontend+'"'));
+    assert.ok(!html.includes('href="http://localhost:5173"'));
+    const foreign=await fetch(base+'/session/end',{method:'POST',headers:{Origin:'https://untrusted.example',Cookie:cookie},redirect:'manual'});
+    assert.equal(foreign.status,403);
+    assert.equal((await get(base,'/ssr',cookie)).status,200);
+    const logout=await fetch(base+'/session/end',{method:'POST',headers:{Origin:publicOrigin,Cookie:cookie},redirect:'manual'});
+    assert.equal(logout.status,303);
+    assert.match(logout.headers.get('set-cookie'),/; Secure/);
+    assert.equal((await get(base,'/ssr',cookie)).status,401);
+  },{origins:[frontend],frontendUrl:frontend,publicOrigin});
+});
+test('Rendering rejects untrusted or malformed frontend configuration',()=>{
+  assert.throws(()=>createRenderingServer({origins:['https://web.example.com'],frontendUrl:'https://other.example.com'}));
+  assert.throws(()=>createRenderingServer({origins:['*']}));
+});

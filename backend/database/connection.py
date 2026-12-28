@@ -5,6 +5,8 @@ from dotenv import load_dotenv
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
+from backend.core.hosting import postgres_driver_url
+
 
 ROOT_DIR = Path(__file__).resolve().parents[2]
 
@@ -19,7 +21,7 @@ if not DATABASE_URL:
 
 
 engine = create_engine(
-    DATABASE_URL,
+    postgres_driver_url(DATABASE_URL),
     pool_pre_ping=True
 )
 
